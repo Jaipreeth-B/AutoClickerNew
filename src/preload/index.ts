@@ -20,7 +20,19 @@ const api: Api = {
   refreshWindows: () => ipcRenderer.send('refreshWindows'),
   toggleWindow: send('toggleWindow'),
   suspendHotkeys: send('suspendHotkeys'),
-  dismissNotice: () => ipcRenderer.send('dismissNotice')
+  dismissNotice: () => ipcRenderer.send('dismissNotice'),
+  saveMacro: send('saveMacro'),
+  updateMacro: () => ipcRenderer.send('updateMacro'),
+  openMacro: send('openMacro'),
+  playMacro: send('playMacro'),
+  renameMacro: send('renameMacro'),
+  deleteMacro: send('deleteMacro'),
+  shareCode: (id) => ipcRenderer.invoke('shareCode', id),
+  copyCode: send('copyCode'),
+  exportMacro: send('exportMacro'),
+  readShared: (code) => ipcRenderer.invoke('readShared', code),
+  openShared: () => ipcRenderer.invoke('openShared'),
+  addShared: send('addShared')
 }
 
 const overlay: OverlayApi = {

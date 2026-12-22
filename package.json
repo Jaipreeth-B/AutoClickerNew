@@ -1,7 +1,7 @@
 {
   "name": "autoclicker",
   "productName": "AutoClicker",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Record, queue and repeat clicks and key presses, in one window or many at once.",
   "author": "Jaipreeth-B",
   "private": true,

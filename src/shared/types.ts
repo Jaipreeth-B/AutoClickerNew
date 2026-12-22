@@ -60,6 +60,8 @@ export interface Settings {
   repeat: Repeat
   recordKeys: boolean
   hotkeys: Record<HotkeyAction, Combo>
+  /** The saved macro the current clicks came from. */
+  openMacro: string | null
   multibox: {
     /** Play the clicks in every ticked window rather than at fixed screen positions. */
     enabled: boolean
@@ -71,6 +73,33 @@ export interface Settings {
     mirrorKeys: boolean
   }
 }
+
+/** The part of the settings that a macro keeps: what to click and how often. */
+export type MacroContent = Pick<Settings, 'repeat'> & ({ mode: 'single'; single: Settings['single'] } | { mode: 'sequence'; steps: Step[] })
+
+export interface Macro {
+  id: string
+  name: string
+  content: MacroContent
+  /** The screen it was made on. */
+  screen: Rect
+}
+
+export interface MacroInfo {
+  id: string
+  name: string
+  summary: string
+}
+
+/** What a shared code would do, shown before it is added. */
+export interface MacroPreview extends Omit<MacroInfo, 'id'> {
+  steps: string[]
+  pressesKeys: boolean
+  /** Set when it was made on a screen of another size. */
+  otherScreen: { from: string; to: string } | null
+}
+
+export type SharedResult = { code: string; preview: MacroPreview } | { error: string } | null
 
 export interface WindowInfo {
   id: string
@@ -95,6 +124,9 @@ export interface AppState {
   notice: { kind: 'info' | 'error'; text: string } | null
   hotkeyErrors: Partial<Record<HotkeyAction, string>>
   screen: Rect
+  macros: MacroInfo[]
+  /** The current clicks are worth keeping but are not saved as they are now. */
+  unsaved: boolean
 }
 
 export interface Api {
@@ -111,6 +143,21 @@ export interface Api {
   toggleWindow(id: string): void
   suspendHotkeys(suspended: boolean): void
   dismissNotice(): void
+  /** Saves the current clicks as a new macro. */
+  saveMacro(name: string): void
+  /** Saves the current clicks over the open macro. */
+  updateMacro(): void
+  openMacro(id: string): void
+  playMacro(id: string): void
+  renameMacro(id: string, name: string): void
+  deleteMacro(id: string): void
+  shareCode(id: string): Promise<string | null>
+  copyCode(id: string): void
+  exportMacro(id: string): void
+  readShared(code: string): Promise<SharedResult>
+  /** Null when the user cancels. */
+  openShared(): Promise<SharedResult>
+  addShared(code: string, fitScreen: boolean): void
 }
 
 export interface OverlayApi {

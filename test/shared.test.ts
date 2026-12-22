@@ -1,6 +1,6 @@
 import { UiohookKey } from 'uiohook-napi'
 import { describe, expect, it } from 'vitest'
-import { summarize } from '../src/renderer/src/summary'
+import { summarize } from '../src/shared/summary'
 import { comboAccelerator, comboLabel, keyByHook, keyById, KEYS } from '../src/shared/keys'
 import { defaultSettings, sanitize } from '../src/shared/settings'
 

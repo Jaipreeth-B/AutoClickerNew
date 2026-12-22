@@ -1,11 +1,14 @@
-import { globalShortcut, screen as electronScreen, BrowserWindow } from 'electron'
+import { BrowserWindow, clipboard, dialog, globalShortcut, screen as electronScreen } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { comboAccelerator, keyById, sameCombo } from '../shared/keys'
+import { contentOf, isWorthKeeping, sameContent } from '../shared/macros'
 import { DEFAULT_DELAY, sanitize } from '../shared/settings'
-import { HOTKEY_ACTIONS, type AppState, type HotkeyAction, type Point, type Settings } from '../shared/types'
+import { HOTKEY_ACTIONS, type AppState, type HotkeyAction, type Point, type Settings, type SharedResult } from '../shared/types'
+import { decode, encode } from './codec'
 import { InputHook, type InputEvent } from './input'
+import { MacroLibrary, previewShared, writeSafely } from './library'
 import { Mirror } from './mirror'
 import { createBackend } from './native'
 import type { Backend } from './native/backend'
@@ -15,6 +18,8 @@ import { buildPlan, runPlan, sleep, type RunResult } from './runner'
 const COUNTDOWN_SECONDS = 3
 const BROADCAST_MS = 50
 const SAVE_DELAY_MS = 300
+
+const MACRO_FILES = [{ name: 'AutoClicker macro', extensions: ['acmacro'] }]
 
 const ACTION_NAMES: Record<HotkeyAction, string> = {
   start: 'Start',
@@ -29,6 +34,7 @@ export class Controller {
   readonly state: AppState
   private backend: Backend | null = null
   private hook = new InputHook()
+  private library: MacroLibrary
   private activity: AbortController | null = null
   private overlays: BrowserWindow[] = []
   private stopMirror: (() => void) | null = null
@@ -51,7 +57,9 @@ export class Controller {
       selected: [],
       notice: null,
       hotkeyErrors: {},
-      screen: { x: 0, y: 0, width: 1920, height: 1080 }
+      screen: { x: 0, y: 0, width: 1920, height: 1080 },
+      macros: [],
+      unsaved: false
     }
     try {
       this.backend = createBackend()
@@ -59,6 +67,9 @@ export class Controller {
     } catch (e) {
       this.state.notice = { kind: 'error', text: message(e) }
     }
+    this.library = new MacroLibrary(join(dirname(file), 'macros.dat'))
+    if (this.library.damagedCopy) this.state.notice = { kind: 'error', text: `Your saved macros could not be read. The file was kept as ${this.library.damagedCopy}.` }
+    this.macrosChanged()
     this.refreshWindows()
     this.registerHotkeys()
   }
@@ -73,6 +84,7 @@ export class Controller {
 
   private apply(patch: Partial<Settings>): void {
     this.state.settings = sanitize({ ...this.state.settings, ...patch })
+    this.checkUnsaved()
     if (patch.hotkeys) this.registerHotkeys()
     this.saveTimer ??= setTimeout(() => this.writeFile(), SAVE_DELAY_MS)
     this.broadcast()
@@ -80,7 +92,9 @@ export class Controller {
 
   private readFile(): unknown {
     try {
-      return JSON.parse(readFileSync(this.file, 'utf8'))
+      const text = readFileSync(this.file, 'utf8')
+      // Version 1.0 saved plain JSON.
+      return text.startsWith('{') ? JSON.parse(text) : decode('settings', text)
     } catch {
       return null // First start, or a damaged file: use the defaults.
     }
@@ -90,8 +104,7 @@ export class Controller {
     if (this.saveTimer) clearTimeout(this.saveTimer)
     this.saveTimer = null
     try {
-      mkdirSync(dirname(this.file), { recursive: true })
-      writeFileSync(this.file, JSON.stringify(this.state.settings, null, 2))
+      writeSafely(this.file, encode('settings', this.state.settings))
     } catch (e) {
       this.notify('error', `Your settings could not be saved: ${message(e)}`)
     }
@@ -265,6 +278,112 @@ export class Controller {
       this.notify('info', recorder.steps.length ? `Recorded ${recorder.steps.length} step(s).` : 'Nothing was recorded.')
     }
     this.broadcast()
+  }
+
+  // Saved macros
+
+  private macrosChanged(): void {
+    this.state.macros = this.library.list()
+    this.checkUnsaved()
+    this.broadcast()
+  }
+
+  private checkUnsaved(): void {
+    const current = contentOf(this.state.settings)
+    this.state.unsaved = isWorthKeeping(current) && !this.library.macros.some((m) => sameContent(m.content, current))
+  }
+
+  /** Runs a change to the library, which writes to disk and may fail. */
+  private changeMacros(change: () => void): void {
+    if (this.state.phase !== 'idle') return
+    this.state.notice = null
+    try {
+      change()
+    } catch (e) {
+      this.notify('error', message(e))
+    }
+    this.macrosChanged()
+  }
+
+  saveMacro(name: string): void {
+    this.changeMacros(() => {
+      const macro = this.library.add({ name, content: contentOf(this.state.settings), screen: this.state.screen })
+      this.apply({ openMacro: macro.id })
+      this.notify('info', `Saved "${macro.name}". Start it any time from My macros.`)
+    })
+  }
+
+  updateMacro(): void {
+    const id = this.state.settings.openMacro
+    if (id) this.changeMacros(() => this.library.update(id, { content: contentOf(this.state.settings), screen: this.state.screen }))
+  }
+
+  openMacro(id: string): void {
+    const macro = this.library.find(id)
+    if (macro) this.save({ ...macro.content, openMacro: id })
+  }
+
+  playMacro(id: string): void {
+    this.openMacro(id)
+    if (this.state.settings.openMacro === id) this.start({ countdown: true })
+  }
+
+  renameMacro(id: string, name: string): void {
+    this.changeMacros(() => this.library.update(id, { name }))
+  }
+
+  deleteMacro(id: string): void {
+    this.changeMacros(() => {
+      this.library.remove(id)
+      if (this.state.settings.openMacro === id) this.apply({ openMacro: null })
+    })
+  }
+
+  shareCode(id: string): string | null {
+    return this.library.share(id)
+  }
+
+  copyCode(id: string): void {
+    const code = this.library.share(id)
+    if (code) clipboard.writeText(code)
+  }
+
+  async exportMacro(id: string): Promise<void> {
+    const code = this.library.share(id)
+    const window = this.window()
+    if (!code || !window) return
+    const name = this.library.find(id)!.name.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'macro'
+    const { filePath } = await dialog.showSaveDialog(window, { defaultPath: `${name}.acmacro`, filters: MACRO_FILES })
+    if (!filePath) return
+    try {
+      writeFileSync(filePath, code)
+      this.notify('info', `Saved to ${filePath}.`)
+    } catch (e) {
+      this.notify('error', message(e))
+    }
+  }
+
+  readShared(code: string): SharedResult {
+    return previewShared(code, this.state.screen)
+  }
+
+  async openShared(): Promise<SharedResult> {
+    const window = this.window()
+    if (!window) return null
+    const { filePaths } = await dialog.showOpenDialog(window, { properties: ['openFile'], filters: MACRO_FILES })
+    if (!filePaths[0]) return null
+    try {
+      return this.readShared(readFileSync(filePaths[0], 'utf8'))
+    } catch (e) {
+      return { error: message(e) }
+    }
+  }
+
+  addShared(code: string, fitScreen: boolean): void {
+    this.changeMacros(() => {
+      const macro = this.library.addShared(code, fitScreen ? this.state.screen : null)
+      this.notify('info', `Added "${macro.name}".`)
+    })
   }
 
   // Multiple windows

@@ -1,4 +1,5 @@
-import type { Settings } from '../../shared/types'
+import { comboLabel } from './keys'
+import type { Settings, Step } from './types'
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
 
@@ -25,4 +26,12 @@ export function summarize(s: Settings, windows: number): string {
   const where = s.multibox.enabled ? ` in ${plural(windows, 'window')}` : ''
   const often = s.repeat.kind === 'forever' ? ', until you stop it' : `, ${plural(s.repeat.count, 'time')}`
   return `${what}${where}${often}.`
+}
+
+export function describeStep(s: Step): string {
+  const what =
+    s.kind === 'key'
+      ? `Press ${comboLabel(s.combo)}`
+      : `${s.button[0].toUpperCase() + s.button.slice(1)} ${s.double ? 'double-click' : 'click'} at ${s.x}, ${s.y}`
+  return `${what}, then wait ${duration(s.delayMs)}`
 }
