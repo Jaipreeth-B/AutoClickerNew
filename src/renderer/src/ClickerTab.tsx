@@ -56,6 +56,8 @@ function SaveBar({ state }: { state: AppState }): ReactNode {
 
 function Single({ state, save }: TabProps): ReactNode {
   const { single, hotkeys } = state.settings
+  // Choosing a preset resets the wait box, so it shows the new value in its best unit.
+  const [preset, setPreset] = useState(0)
   const set = (patch: Partial<Settings['single']>): void => save({ single: { ...single, ...patch } })
   return (
     <section className="card">
@@ -94,12 +96,27 @@ function Single({ state, save }: TabProps): ReactNode {
         </div>
         <div className="field">
           <span>Wait between clicks</span>
-          <Duration label="Wait between clicks" ms={single.intervalMs} onChange={(intervalMs) => set({ intervalMs })} />
+          <Duration key={preset} label="Wait between clicks" ms={single.intervalMs} onChange={(intervalMs) => set({ intervalMs })} />
         </div>
+      </div>
+      <div className="speeds" role="group" aria-label="Speed">
+        {SPEEDS.map((s) => (
+          <button key={s.ms} type="button" aria-pressed={single.intervalMs === s.ms} onClick={() => (set({ intervalMs: s.ms }), setPreset(preset + 1))}>
+            <strong>{s.name}</strong>
+            <small>{s.hint}</small>
+          </button>
+        ))}
       </div>
     </section>
   )
 }
+
+const SPEEDS = [
+  { name: 'Steady', hint: '1 per second', ms: 1000 },
+  { name: 'Quick', hint: '10 per second', ms: 100 },
+  { name: 'Rapid', hint: '50 per second', ms: 20 },
+  { name: 'Overdrive', hint: 'As fast as it goes', ms: 1 }
+]
 
 const Position = ({ x, y, anchor }: Pick<ClickStep, 'x' | 'y' | 'anchor'>): ReactNode => (
   <>
