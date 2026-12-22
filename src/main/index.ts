@@ -7,11 +7,12 @@ let mainWindow: BrowserWindow | null = null
 
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
-    width: 940,
-    height: 900,
-    minWidth: 760,
+    width: 1180,
+    height: 880,
+    minWidth: 960,
     minHeight: 600,
     show: false,
+    backgroundColor: '#0c0f13',
     autoHideMenuBar: true,
     title: 'AutoClicker',
     webPreferences: { preload: join(__dirname, '../preload/index.js') }
