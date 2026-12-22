@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest'
+import { buildPlan, runPlan, type Plan } from '../src/main/runner'
+import { defaultSettings } from '../src/shared/settings'
+import type { ClickStep, KeyStep } from '../src/shared/types'
+import { fakeBackend, OWN } from './fake'
+
+const click = (x: number, y: number, extra: Partial<ClickStep> = {}): ClickStep => ({
+  id: `${x},${y}`, kind: 'click', x, y, button: 'left', double: false, delayMs: 1, ...extra
+})
+const key: KeyStep = { id: 'k', kind: 'key', combo: { key: 'KeyA', mods: ['ctrl'] }, delayMs: 1 }
+const plan = (p: Partial<Plan>): Plan => ({
+  steps: [], followCursor: false, repeat: { kind: 'count', count: 1 }, windows: null, delivery: 'background', scale: true, ...p
+})
+const input = (log: string[]): string[] => log.filter((l) => !l.startsWith('timing'))
+const run = (p: Plan, f: ReturnType<typeof fakeBackend>, signal = new AbortController().signal) => runPlan(p, f.backend, signal, () => {})
+
+describe('runPlan on the screen', () => {
+  it('plays the steps in order and loops the whole list', async () => {
+    const f = fakeBackend()
+    const result = await run(plan({ steps: [click(1, 2), click(3, 4, { button: 'right' }), key], repeat: { kind: 'count', count: 2 } }), f)
+    const once = ['left down 1,2', 'left up 1,2', 'right down 3,4', 'right up 3,4', 'key ctrl+KeyA down', 'key ctrl+KeyA up']
+    expect(input(f.log)).toEqual([...once, ...once])
+    expect(result.reason).toBe('finished')
+  })
+
+  it('double-clicks', async () => {
+    const f = fakeBackend()
+    await run(plan({ steps: [click(1, 2, { double: true })] }), f)
+    expect(input(f.log)).toEqual(['left down 1,2', 'left up 1,2', 'left down 1,2', 'left up 1,2'])
+  })
+
+  it('clicks at the pointer without moving it when following the cursor', async () => {
+    const f = fakeBackend()
+    f.state.cursor = { x: 77, y: 88 }
+    await run(plan({ steps: [click(1, 2)], followCursor: true }), f)
+    expect(input(f.log)).toEqual(['left down 77,88', 'left up 77,88'])
+  })
+
+  it('repeats forever until stopped, promptly and without leaving a button down', async () => {
+    const f = fakeBackend()
+    const stop = new AbortController()
+    setTimeout(() => stop.abort(), 80)
+    const started = performance.now()
+    const result = await run(plan({ steps: [click(1, 2, { delayMs: 60_000 })], repeat: { kind: 'forever', count: 1 } }), f, stop.signal)
+    expect(result.reason).toBe('stopped')
+    expect(performance.now() - started).toBeLessThan(1000)
+    expect(input(f.log)).toEqual(['left down 1,2', 'left up 1,2'])
+    expect(f.log.at(-1)).toBe('timing false')
+  })
+
+  it('never clicks its own window', async () => {
+    const f = fakeBackend({ [OWN]: { x: 0, y: 0, width: 50, height: 50 } })
+    const result = await run(plan({ steps: [click(10, 10), click(100, 100)] }), f)
+    expect(input(f.log)).toEqual(['left down 100,100', 'left up 100,100'])
+    expect(result.skippedOwn).toBe(1)
+  })
+
+  it('keeps the average pace', async () => {
+    const f = fakeBackend()
+    const started = performance.now()
+    await run(plan({ steps: [click(1, 1, { delayMs: 10 })], repeat: { kind: 'count', count: 40 } }), f)
+    const took = performance.now() - started
+    expect(took).toBeGreaterThan(380)
+    expect(took).toBeLessThan(520)
+  })
+})
+
+describe('runPlan in several windows', () => {
+  const windows = () => ({
+    a: { x: 0, y: 0, width: 100, height: 100 },
+    b: { x: 200, y: 0, width: 100, height: 100 },
+    big: { x: 0, y: 500, width: 200, height: 400 }
+  })
+  const anchor = { x: 10, y: 20, width: 100, height: 100, title: '' }
+
+  it('sends each step to every window in the background', async () => {
+    const f = fakeBackend(windows())
+    await run(plan({ steps: [click(10, 20, { anchor }), key], windows: ['a', 'b'] }), f)
+    expect(input(f.log)).toEqual([
+      'a: left down 10,20', 'b: left down 10,20', 'a: left up 10,20', 'b: left up 10,20',
+      'a: key ctrl+KeyA down', 'b: key ctrl+KeyA down', 'a: key ctrl+KeyA up', 'b: key ctrl+KeyA up'
+    ])
+  })
+
+  it('scales positions to the window size only when asked', async () => {
+    const f = fakeBackend(windows())
+    await run(plan({ steps: [click(10, 20, { anchor })], windows: ['big'] }), f)
+    await run(plan({ steps: [click(10, 20, { anchor })], windows: ['big'], scale: false }), f)
+    expect(input(f.log)).toEqual(['big: left down 20,80', 'big: left up 20,80', 'big: left down 10,20', 'big: left up 10,20'])
+  })
+
+  it('brings each window to the front and clicks for real in focus mode', async () => {
+    const f = fakeBackend(windows())
+    await run(plan({ steps: [click(10, 20, { anchor })], windows: ['a', 'b'], delivery: 'focus' }), f)
+    expect(input(f.log)).toEqual(['left down 10,20', 'left up 10,20', 'left down 210,20', 'left up 210,20'])
+  })
+
+  it('sends no real input when a window refuses to come to the front', async () => {
+    const f = fakeBackend(windows())
+    f.state.refuseFocus.add('a')
+    await run(plan({ steps: [key], windows: ['a'], delivery: 'focus' }), f)
+    expect(input(f.log)).toEqual([])
+  })
+
+  it('stops when all windows are gone', async () => {
+    const f = fakeBackend(windows())
+    const p = plan({ steps: [click(10, 20, { anchor, delayMs: 5 })], windows: ['a'], repeat: { kind: 'forever', count: 1 } })
+    setTimeout(() => delete (f.windows as Record<string, unknown>).a, 30)
+    expect((await run(p, f)).reason).toBe('windows-closed')
+  })
+})
+
+describe('buildPlan', () => {
+  it('explains what is missing', () => {
+    const s = defaultSettings()
+    expect(buildPlan({ ...s, mode: 'sequence' }, [])).toHaveProperty('error')
+    expect(buildPlan({ ...s, single: { ...s.single, target: 'point' } }, [])).toHaveProperty('error')
+    expect(buildPlan({ ...s, multibox: { ...s.multibox, enabled: true } }, [])).toHaveProperty('error')
+    expect(buildPlan(s, ['a'])).toMatchObject({ windows: null, followCursor: true })
+  })
+})
