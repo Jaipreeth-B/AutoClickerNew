@@ -131,3 +131,17 @@ footer:not(.idle) span { color: var(--accent); font-weight: 600; }
   .list li { flex-wrap: wrap; }
   .what { flex-basis: 60%; }
 }
+
+input[type='text'], textarea { font: inherit; color: inherit; min-height: 34px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); }
+textarea { width: 100%; resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 12px; word-break: break-all; }
+.macros { border: 1px solid var(--line); border-radius: 10px; }
+.macros > li { padding: 10px 12px; }
+.macros > li + li { border-top: 1px solid var(--line); }
+.macros > li.now { background: var(--soft); }
+.macro { display: flex; align-items: center; gap: 8px; }
+.macro .what { margin: 0 6px; overflow-wrap: anywhere; }
+.panel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.macros .panel { margin-top: 10px; }
+.save-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 34px; }
+.preview { max-height: 200px; overflow-y: auto; padding: 10px 14px 10px 44px; border: 1px solid var(--line); border-radius: 10px; list-style: decimal; }
+.card > p.warn, .card > p.error { color: var(--stop); }

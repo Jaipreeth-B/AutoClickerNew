@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { comboLabel } from '../../shared/keys'
 import { DEFAULT_DELAY } from '../../shared/settings'
 import type { AppState, ClickStep, Settings, Step } from '../../shared/types'
+import { NameForm } from './MacrosTab'
 import { api, ButtonSelect, Choice, ClickTypeSelect, Duration, KeyCapture, Keys, NumberField, Segmented, Switch } from './controls'
 
 export interface TabProps {
@@ -13,6 +14,7 @@ export function ClickerTab({ state, save }: TabProps): ReactNode {
   const { settings } = state
   return (
     <>
+      <SaveBar state={state} />
       <Segmented
         label="What to click"
         value={settings.mode}
@@ -25,6 +27,30 @@ export function ClickerTab({ state, save }: TabProps): ReactNode {
       {settings.mode === 'single' ? <Single state={state} save={save} /> : <Sequence state={state} save={save} />}
       <RepeatCard state={state} save={save} />
     </>
+  )
+}
+
+/** Keeps the current clicks as a macro, so they never have to be set up again. */
+function SaveBar({ state }: { state: AppState }): ReactNode {
+  const { settings, macros, unsaved } = state
+  const open = macros.find((m) => m.id === settings.openMacro)
+  if (!unsaved) return open ? <p className="save-bar">Saved as <strong>{open.name}</strong></p> : null
+  return (
+    <div className="save-bar">
+      {open ? (
+        <>
+          <span>
+            <strong>{open.name}</strong> has changes
+          </span>
+          <button type="button" className="primary" onClick={api.updateMacro}>
+            Save changes
+          </button>
+        </>
+      ) : (
+        <span>Keep these clicks for next time</span>
+      )}
+      <NameForm action={open ? 'Save as new' : 'Save'} onSubmit={api.saveMacro} />
+    </div>
   )
 }
 
@@ -120,7 +146,7 @@ function Sequence({ state, save }: TabProps): ReactNode {
       <Switch
         checked={settings.recordKeys}
         label="Record key presses too"
-        hint="Saved as plain text on this computer, so don't type passwords while recording."
+        hint="Anyone you share the macro with can see the keys, so don't type passwords while recording."
         onChange={(recordKeys) => save({ recordKeys })}
       />
 

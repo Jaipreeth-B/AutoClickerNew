@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { keyById } from '../../shared/keys'
+import { summarize } from '../../shared/summary'
 import type { AppState, Settings } from '../../shared/types'
 import { ClickerTab } from './ClickerTab'
 import { api, Keys } from './controls'
 import { HotkeysTab } from './HotkeysTab'
-import { summarize } from './summary'
+import { MacrosTab } from './MacrosTab'
 import { WindowsTab } from './WindowsTab'
 
-type Tab = 'clicker' | 'windows' | 'hotkeys'
+type Tab = 'clicker' | 'macros' | 'windows' | 'hotkeys'
 
 export function App(): ReactNode {
   const [state, setState] = useState<AppState | null>(null)
@@ -15,7 +16,11 @@ export function App(): ReactNode {
 
   useEffect(() => {
     const off = api.onState(setState)
-    void api.getState().then(setState)
+    void api.getState().then((s) => {
+      setState(s)
+      // Returning users mostly want to start something they saved.
+      if (s.macros.length > 0) setTab('macros')
+    })
     return off
   }, [])
 
@@ -29,6 +34,7 @@ export function App(): ReactNode {
   const busy = state.phase !== 'idle'
   const tabs: { id: Tab; label: string }[] = [
     { id: 'clicker', label: 'Clicker' },
+    { id: 'macros', label: 'My macros' },
     { id: 'windows', label: 'Multiple windows' },
     { id: 'hotkeys', label: 'Hotkeys' }
   ]
@@ -64,6 +70,7 @@ export function App(): ReactNode {
       <main>
         <fieldset disabled={busy}>
           {tab === 'clicker' && <ClickerTab state={state} save={save} />}
+          {tab === 'macros' && <MacrosTab state={state} onEdit={() => setTab('clicker')} />}
           {tab === 'windows' && <WindowsTab state={state} save={save} />}
           {tab === 'hotkeys' && <HotkeysTab state={state} save={save} />}
         </fieldset>

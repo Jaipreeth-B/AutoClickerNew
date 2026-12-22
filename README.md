@@ -35,6 +35,17 @@ npm run dist
 
 **Repeat** loops the clicks until you stop it, or a set number of times.
 
+### Saved and shared macros
+
+Name your clicks at the top of the *Clicker* tab and press *Save*. Every saved macro is listed in *My macros*, where one click on *Start* plays it, today or next month.
+
+To share one, press *Share* and send the code or the `.acmacro` file. Your friend adds it under *Add a shared macro*, sees what it does, and then saves it. Nothing runs until they press Start.
+
+- Codes and saved files are encrypted (AES-256-GCM), and any that were changed are refused.
+- The key is part of the app, so anyone with AutoClicker can read a code, and a programmer could take the key from the source. Never put a password in a macro.
+- Window titles are left out of shared codes.
+- Positions are places on the screen. If your friend's screen has another size the app can adjust them, but their windows should be in the same place as yours.
+
 ### Hotkeys
 
 | Key | What it does |
@@ -70,6 +81,7 @@ Open the *Multiple windows* tab and tick the windows you want to control.
 | `src/shared` | Settings, key table and types used everywhere |
 | `src/main/runner.ts` | Plays the list, on screen or in several windows |
 | `src/main/recorder.ts`, `mirror.ts` | Recording and live mirroring |
+| `src/main/library.ts`, `codec.ts` | Saved macros and their encryption |
 | `src/main/native` | Windows (Win32) and Linux (X11) input |
 | `src/renderer` | The interface (React) |
 

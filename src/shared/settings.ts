@@ -19,6 +19,7 @@ export function defaultSettings(): Settings {
       capture: { key: 'F9', mods: [] },
       mirror: { key: 'F10', mods: [] }
     },
+    openMacro: null,
     multibox: { enabled: false, delivery: 'background', scale: true, mirrorMouse: true, mirrorKeys: true }
   }
 }
@@ -91,6 +92,7 @@ export function sanitize(input: unknown): Settings {
     repeat: { kind: oneOf(repeat.kind, ['forever', 'count'], 'forever'), count: int(repeat.count, 10, 1, 1_000_000) },
     recordKeys: bool(o.recordKeys, false),
     hotkeys: Object.fromEntries(HOTKEY_ACTIONS.map((a) => [a, combo(hotkeys[a]) ?? d.hotkeys[a]])) as Settings['hotkeys'],
+    openMacro: typeof o.openMacro === 'string' ? o.openMacro : null,
     multibox: {
       enabled: bool(multibox.enabled, false),
       delivery: oneOf(multibox.delivery, ['background', 'focus'], 'background'),
