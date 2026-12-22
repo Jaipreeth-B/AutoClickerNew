@@ -58,11 +58,10 @@ Open the *Multiple windows* tab and tick the windows you want to control.
 
 ## Good to know
 
-- **A window ignores the clicks.** Some programs, mostly games, only accept real input. Use *One after another*. Live mirroring always works in the background, so it cannot control those programs.
+- **A window ignores the clicks.** Some programs only accept real input. Use *One after another*. Live mirroring always works in the background, so it cannot control those programs.
 - **The program runs as administrator.** Windows blocks input from normal programs, so run AutoClicker as administrator too.
 - **Shortcuts in mirrored windows.** Typing, capital letters and Ctrl + letter are passed on. Alt and Windows key combinations are not, so switching windows stays safe.
 - **Minimized windows** cannot receive clicks. Restore them first.
-- Many online games forbid auto clickers and multiboxing. Check the rules before you use this there.
 
 ## For developers
 

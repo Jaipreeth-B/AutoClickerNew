@@ -60,7 +60,7 @@ export function WindowsTab({ state, save }: TabProps): ReactNode {
                 name="delivery"
                 checked={multibox.delivery === 'background'}
                 title="In the background"
-                hint="All windows at once, and your mouse stays free. Some games ignore it."
+                hint="All windows at once, and your mouse stays free. Some programs ignore it."
                 onSelect={() => set({ delivery: 'background' })}
               />
               <Choice
