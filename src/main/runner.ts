@@ -1,0 +1,169 @@
+import { placeInWindow } from '../shared/geometry'
+import type { ClickStep, Repeat, Settings, Step } from '../shared/types'
+import type { Backend } from './native/backend'
+
+export interface Plan {
+  steps: Step[]
+  /** Click wherever the pointer is instead of at the step's own position. */
+  followCursor: boolean
+  repeat: Repeat
+  /** Windows to play in, or null to click at fixed screen positions. */
+  windows: string[] | null
+  delivery: Settings['multibox']['delivery']
+  scale: boolean
+}
+
+export interface Progress {
+  loop: number
+  step: number
+  actions: number
+}
+
+export interface RunResult {
+  reason: 'finished' | 'stopped' | 'windows-closed'
+  /** Clicks not made because this app's own window was in the way. */
+  skippedOwn: number
+}
+
+export function buildPlan(s: Settings, selected: string[]): Plan | { error: string } {
+  const windows = s.multibox.enabled ? selected : null
+  if (windows && windows.length === 0) return { error: 'Tick at least one window in the Multiple windows tab first.' }
+  const common = { repeat: s.repeat, windows, delivery: s.multibox.delivery, scale: s.multibox.scale }
+  if (s.mode === 'sequence') {
+    if (s.steps.length === 0) return { error: 'Your list is empty. Add a spot first.' }
+    return { ...common, steps: s.steps, followCursor: false }
+  }
+  const { target, point, button, double, intervalMs } = s.single
+  if (target === 'point' && !point) return { error: 'Pick a spot to click first.' }
+  const step: ClickStep = { id: 'single', kind: 'click', x: 0, y: 0, ...point, button, double, delayMs: intervalMs }
+  return { ...common, steps: [step], followCursor: target === 'cursor' }
+}
+
+/** Resolves after `ms`, or as soon as the signal aborts. Always yields so a stop hotkey can get through. */
+export function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve()
+    if (ms <= 0) return void setImmediate(resolve)
+    const finish = (): void => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', finish)
+      resolve()
+    }
+    const timer = setTimeout(finish, ms)
+    signal.addEventListener('abort', finish)
+  })
+}
+
+/** Time for a window to come to the front before it gets input. */
+const FOCUS_SETTLE_MS = 60
+const MAX_HOLD_MS = 20
+
+export async function runPlan(
+  plan: Plan,
+  backend: Backend,
+  signal: AbortSignal,
+  onProgress: (p: Progress) => void
+): Promise<RunResult> {
+  let skippedOwn = 0
+  let actions = 0
+  let windows = plan.windows
+  const done = (reason: RunResult['reason']): RunResult => ({ reason, skippedOwn })
+
+  // Hold the button briefly, since some programs miss instant presses. The release always happens.
+  const press = async (step: Step, send: (down: boolean, second: boolean) => void): Promise<void> => {
+    const presses = step.kind === 'click' && step.double ? 2 : 1
+    const hold = Math.min(MAX_HOLD_MS, Math.floor(step.delayMs / (presses * 3)))
+    for (let i = 0; i < presses; i++) {
+      send(true, i === 1)
+      if (hold > 0) await sleep(hold, signal)
+      send(false, i === 1)
+    }
+    actions++
+  }
+
+  const pressForReal = (step: Step): Promise<void> =>
+    press(step, (down) => (step.kind === 'key' ? backend.key(step.combo, down) : backend.mouse(step.button, down)))
+
+  const playOnScreen = async (step: Step): Promise<void> => {
+    if (step.kind === 'click') {
+      const at = plan.followCursor ? backend.cursor() : step
+      if (backend.windowAt(at)?.own) {
+        skippedOwn++
+        return
+      }
+      if (!plan.followCursor) backend.moveTo(at)
+    }
+    await pressForReal(step)
+  }
+
+  /** Where a step lands inside each window, or null when it has no position there. */
+  const anchorFor = (step: ClickStep, targets: string[]): { x: number; y: number; width: number; height: number } | null => {
+    if (!plan.followCursor && step.anchor) return step.anchor
+    const at = plan.followCursor ? backend.cursor() : step
+    const under = plan.followCursor ? backend.windowAt(at)?.id : targets[0]
+    if (!under || !targets.includes(under)) return null
+    const r = backend.clientRect(under)
+    return r && { x: at.x - r.x, y: at.y - r.y, width: r.width, height: r.height }
+  }
+
+  const playInWindows = async (step: Step, targets: string[]): Promise<void> => {
+    const from = step.kind === 'click' ? anchorFor(step, targets) : null
+    if (step.kind === 'click' && !from) return
+
+    if (plan.delivery === 'background') {
+      const places = targets.map((id) => {
+        const rect = backend.clientRect(id)
+        return { id, at: from && rect ? placeInWindow(from, rect, plan.scale) : { x: 0, y: 0 } }
+      })
+      await press(step, (down, second) => {
+        for (const { id, at } of places) {
+          if (step.kind === 'key') backend.sendKey(id, step.combo, down)
+          else backend.sendMouse(id, { type: down ? 'down' : 'up', ...at, button: step.button, double: second })
+        }
+      })
+      return
+    }
+
+    for (const id of targets) {
+      if (signal.aborted) return
+      if (backend.activeWindow() !== id) {
+        backend.activate(id)
+        await sleep(FOCUS_SETTLE_MS, signal)
+        // Never send real input to whatever else happens to be in front.
+        if (signal.aborted || backend.activeWindow() !== id) continue
+      }
+      const rect = backend.clientRect(id)
+      if (!rect) continue
+      if (from) {
+        const at = placeInWindow(from, rect, plan.scale)
+        backend.moveTo({ x: rect.x + at.x, y: rect.y + at.y })
+      }
+      await pressForReal(step)
+    }
+  }
+
+  backend.preciseTiming(true)
+  try {
+    let next = performance.now()
+    for (let loop = 1; plan.repeat.kind === 'forever' || loop <= plan.repeat.count; loop++) {
+      for (let i = 0; i < plan.steps.length; i++) {
+        if (signal.aborted) return done('stopped')
+        const step = plan.steps[i]
+        if (windows) {
+          windows = windows.filter((id) => backend.clientRect(id) !== null)
+          if (windows.length === 0) return done('windows-closed')
+          await playInWindows(step, windows)
+        } else {
+          await playOnScreen(step)
+        }
+        onProgress({ loop, step: i, actions })
+        // Schedule from the previous deadline so timer error does not add up; never try to catch up in a burst.
+        next = Math.max(next + step.delayMs, performance.now())
+        await sleep(next - performance.now(), signal)
+      }
+    }
+    return done(signal.aborted ? 'stopped' : 'finished')
+  } finally {
+    backend.preciseTiming(false)
+  }
+}

@@ -1,0 +1,36 @@
+import type { Combo, Mod } from '../../shared/keys'
+import type { MouseButton, Point, Rect, WindowInfo } from '../../shared/types'
+
+export type WindowMouseEvent = Point & { mods?: Mod[] } & (
+    | { type: 'down' | 'up'; button: MouseButton; double?: boolean }
+    | { type: 'move'; button?: MouseButton }
+    | { type: 'wheel'; clicks: number }
+  )
+
+/** Everything the app needs from the operating system. Positions are physical screen pixels. */
+export interface Backend {
+  screen(): Rect
+  cursor(): Point
+
+  /** Real input, exactly as if the user did it. */
+  moveTo(p: Point): void
+  mouse(button: MouseButton, down: boolean): void
+  key(combo: Combo, down: boolean): void
+
+  windows(): WindowInfo[]
+  /** The top-level window at a point. `skipOwn` looks through this app's own windows. */
+  windowAt(p: Point, skipOwn?: boolean): { id: string; own: boolean } | null
+  activeWindow(): string | null
+  /** Content area in screen pixels, or null if the window is gone. */
+  clientRect(id: string): Rect | null
+  title(id: string): string
+  activate(id: string): void
+
+  /** Input delivered to one window without focusing it. Positions are relative to its content area. */
+  sendMouse(id: string, event: WindowMouseEvent): void
+  sendKey(id: string, combo: Combo, down: boolean): void
+  sendMod(id: string, mod: Mod, down: boolean): void
+
+  /** Asks the OS for millisecond timers while clicking. */
+  preciseTiming(on: boolean): void
+}

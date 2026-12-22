@@ -1,0 +1,65 @@
+import { app, BrowserWindow, ipcMain } from 'electron'
+import { join } from 'node:path'
+import type { Settings } from '../shared/types'
+import { Controller } from './controller'
+
+let mainWindow: BrowserWindow | null = null
+
+function createWindow(): BrowserWindow {
+  const window = new BrowserWindow({
+    width: 940,
+    height: 900,
+    minWidth: 760,
+    minHeight: 600,
+    show: false,
+    autoHideMenuBar: true,
+    title: 'AutoClicker',
+    webPreferences: { preload: join(__dirname, '../preload/index.js') }
+  })
+  window.once('ready-to-show', () => window.show())
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  loadPage(window, 'index')
+  return window
+}
+
+export function loadPage(window: BrowserWindow, page: 'index' | 'overlay'): void {
+  const dev = process.env.ELECTRON_RENDERER_URL
+  if (dev) void window.loadURL(`${dev}/${page}.html`)
+  else void window.loadFile(join(__dirname, `../renderer/${page}.html`))
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow?.isMinimized()) mainWindow.restore()
+    mainWindow?.focus()
+  })
+
+  void app.whenReady().then(() => {
+    const controller = new Controller(join(app.getPath('userData'), 'settings.json'), () => mainWindow, loadPage)
+
+    ipcMain.handle('getState', () => controller.state)
+    ipcMain.on('save', (_e, patch: Partial<Settings>) => controller.save(patch))
+    ipcMain.on('start', () => controller.start({ countdown: true }))
+    ipcMain.on('stop', () => controller.stop())
+    ipcMain.on('record', () => controller.toggleRecording())
+    ipcMain.on('pick', () => controller.pick())
+    ipcMain.on('capture', () => controller.capture({ countdown: true }))
+    ipcMain.on('mirror', () => controller.toggleMirror())
+    ipcMain.on('refreshWindows', () => controller.refreshWindows())
+    ipcMain.on('toggleWindow', (_e, id: string) => controller.toggleWindow(id))
+    ipcMain.on('suspendHotkeys', (_e, suspended: boolean) => controller.suspendHotkeys(suspended))
+    ipcMain.on('dismissNotice', () => controller.dismissNotice())
+    ipcMain.on('overlay:picked', () => controller.overlayPicked())
+    ipcMain.on('overlay:done', () => controller.overlayDone())
+
+    mainWindow = createWindow()
+    mainWindow.on('focus', () => controller.refreshWindows())
+    mainWindow.on('closed', () => {
+      mainWindow = null
+      app.quit()
+    })
+    app.on('will-quit', () => controller.dispose())
+  })
+}

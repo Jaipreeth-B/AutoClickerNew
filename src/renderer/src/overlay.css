@@ -1,0 +1,14 @@
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; cursor: crosshair; user-select: none; }
+body { background: rgba(10, 20, 16, 0.22); font: 600 16px/1.4 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; }
+#across, #down { position: fixed; background: rgba(255, 255, 255, 0.75); pointer-events: none; }
+#across { left: 0; width: 100%; height: 1px; }
+#down { top: 0; height: 100%; width: 1px; }
+#hint {
+  position: fixed; top: 32px; left: 50%; transform: translateX(-50%); pointer-events: none;
+  padding: 12px 22px; border-radius: 10px; background: #10201a; color: #fff; text-align: center;
+}
+.pin {
+  position: fixed; width: 30px; height: 30px; transform: translate(-50%, -50%); pointer-events: none;
+  display: grid; place-items: center; border-radius: 50%; border: 2px solid #fff; background: #0e7a5f; color: #fff; font-size: 13px;
+}
