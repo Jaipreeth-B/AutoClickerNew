@@ -29,7 +29,7 @@ describe('keys', () => {
 
   it('formats combinations', () => {
     const c = { key: 'KeyA', mods: ['shift' as const, 'ctrl' as const] }
-    expect(comboLabel(c)).toBe('Ctrl + Shift + A')
+    expect(comboLabel(c)).toBe(process.platform === 'darwin' ? 'Cmd + Shift + A' : 'Ctrl + Shift + A')
     expect(comboAccelerator(c)).toBe('CommandOrControl+Shift+A')
     expect(keyById('F12')).toMatchObject({ vk: 0x7b, sym: 0xffc9 })
   })
