@@ -6,7 +6,7 @@ const [name, log, x, y, width, height] = process.argv.slice(-6)
 app.setPath('userData', `${log}.data`)
 writeFileSync(log, '')
 app.whenReady().then(() => {
-  const window = new BrowserWindow({ x: +x, y: +y, width: +width, height: +height, frame: false, resizable: false, title: name, webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false } })
+  const window = new BrowserWindow({ x: +x, y: +y, width: +width, height: +height, frame: false, acceptFirstMouse: !!process.env.FIRST_MOUSE, resizable: false, title: name, webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false } })
   window.webContents.on('console-message', (e) => appendFileSync(log, `${e.message}\n`))
   window.loadURL(
     'data:text/html,' +

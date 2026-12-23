@@ -25,6 +25,8 @@ const ON_SCREEN_ONLY = 1
 const EXCLUDE_DESKTOP = 16
 /** The window list is slow to fetch, and is asked for before every click. */
 const LIST_MAX_AGE_MS = 30
+/** How long the pointer may take to get where it was sent. */
+const SETTLE_MS = 100
 
 type Ref = unknown
 interface Win {
@@ -184,6 +186,9 @@ export function createMacBackend(): Backend {
     CFRelease(event)
     return { x: Math.round(p.x), y: Math.round(p.y) }
   }
+  // The pointer arrives a moment after it is moved, so a click right away must not ask where it is.
+  let aimed: { at: Point; time: number } | null = null
+  const clickPoint = (): Point => (aimed && performance.now() - aimed.time < SETTLE_MS ? aimed.at : cursor())
   const mouseEvent = (type: number, at: Point, button: number, clicks: number, flags = 0): Ref => {
     const event = CGEventCreateMouseEvent(null, type, { x: at.x, y: at.y }, button) as Ref
     CGEventSetIntegerValueField(event, FIELD.buttonNumber, button)
@@ -216,10 +221,13 @@ export function createMacBackend(): Backend {
     },
     cursor,
 
-    moveTo: (p) => post(mouseEvent(MOUSE_MOVED, p, 0, 0)),
+    moveTo(p) {
+      aimed = { at: { x: p.x, y: p.y }, time: performance.now() }
+      post(mouseEvent(MOUSE_MOVED, p, 0, 0))
+    },
     mouse(button, down, second = false) {
       const b = BUTTON[button]
-      post(mouseEvent(down ? b.down : b.up, cursor(), b.number, second ? 2 : 1))
+      post(mouseEvent(down ? b.down : b.up, clickPoint(), b.number, second ? 2 : 1))
     },
     key(combo, down) {
       let flags = 0
