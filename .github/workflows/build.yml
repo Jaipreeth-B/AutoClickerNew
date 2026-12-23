@@ -32,7 +32,7 @@ jobs:
       - name: Add the libraries for both chips, so one Mac app runs on either
         if: runner.os == 'macOS'
         run: |
-          VERSION=$(node -p "require('koffi/package.json').version")
+          VERSION=$(node -p "JSON.parse(fs.readFileSync('node_modules/koffi/package.json')).version")
           npm install --no-save --force "@koromix/koffi-darwin-x64@$VERSION" "@koromix/koffi-darwin-arm64@$VERSION"
       - name: Start a desktop
         if: runner.os == 'Linux'
