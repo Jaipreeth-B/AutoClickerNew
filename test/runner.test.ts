@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createWindowsBackend } from '../src/main/native/windows'
 import { buildPlan, runPlan, type Plan } from '../src/main/runner'
 import { defaultSettings } from '../src/shared/settings'
 import type { ClickStep, KeyStep } from '../src/shared/types'
@@ -57,6 +58,8 @@ describe('runPlan on the screen', () => {
 
   it('keeps the average pace', async () => {
     const f = fakeBackend()
+    // Windows only has timers this fine when asked, so ask the way the app does.
+    if (process.platform === 'win32') f.backend.preciseTiming = createWindowsBackend().preciseTiming
     const started = performance.now()
     await run(plan({ steps: [click(1, 1, { delayMs: 10 })], repeat: { kind: 'count', count: 40 } }), f)
     const took = performance.now() - started

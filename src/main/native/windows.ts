@@ -77,6 +77,8 @@ export function createWindowsBackend(): Backend {
   const CloseHandle = kernel32.func('bool __stdcall CloseHandle(intptr_t handle)')
   const QueryFullProcessImageNameW = kernel32.func('bool __stdcall QueryFullProcessImageNameW(intptr_t process, uint32 flags, void *name, _Inout_ uint32 *size)')
   const DwmGetWindowAttribute = dwmapi.func('long __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint32 attr, _Out_ uint32 *value, uint32 size)')
+  koffi.struct('POWER_THROTTLING', { version: 'uint32', controlMask: 'uint32', stateMask: 'uint32' })
+  const SetProcessInformation = kernel32.func('bool __stdcall SetProcessInformation(intptr_t process, int kind, POWER_THROTTLING *info, uint32 size)')
   const timeBeginPeriod = winmm.func('uint32 __stdcall timeBeginPeriod(uint32 ms)')
   const timeEndPeriod = winmm.func('uint32 __stdcall timeEndPeriod(uint32 ms)')
 
@@ -185,6 +187,10 @@ export function createWindowsBackend(): Backend {
     SendInput(1, [{ type: 1, u: { ki: { wVk: vk, wScan: scan, dwFlags, time: 0, dwExtraInfo: 0 } } }], inputSize)
   }
   const modFlags = (mods: Mod[] = []): number => (mods.includes('shift') ? 4 : 0) | (mods.includes('ctrl') ? 8 : 0)
+
+  // Windows 11 goes back to slow 15 ms timers when a program's window is covered or minimized,
+  // which is the usual case here. This (4, 4, off) asks it to keep the precise ones.
+  SetProcessInformation(-1, 4, { version: 1, controlMask: 4, stateMask: 0 }, 12)
 
   return {
     screen: () => ({ x: GetSystemMetrics(76), y: GetSystemMetrics(77), width: GetSystemMetrics(78), height: GetSystemMetrics(79) }),
