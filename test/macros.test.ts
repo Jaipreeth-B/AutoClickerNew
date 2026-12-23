@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { decode, encode } from '../src/main/codec'
 import { MacroLibrary, previewShared } from '../src/main/library'
+import { MOD_KEYS } from '../src/shared/keys'
 import type { MacroContent } from '../src/shared/types'
 
 const screen = { x: 0, y: 0, width: 1000, height: 500 }
@@ -69,7 +70,7 @@ describe('MacroLibrary', () => {
     const code = library.share(library.add({ name: 'Mine', content, screen }).id)!
     const mine = { x: 0, y: 0, width: 2000, height: 1500 }
     expect(previewShared(code, mine)).toMatchObject({
-      preview: { name: 'Mine', pressesKeys: true, otherScreen: { from: '1000 × 500' }, steps: ['Left click at 100, 50, then wait 20 ms', 'Press Ctrl + V, then wait 30 ms'] }
+      preview: { name: 'Mine', pressesKeys: true, otherScreen: { from: '1000 × 500' }, steps: ['Left click at 100, 50, then wait 20 ms', `Press ${MOD_KEYS.ctrl.label} + V, then wait 30 ms`] }
     })
     expect(library.addShared(code, mine).content).toMatchObject({ steps: [{ x: 200, y: 150 }, {}] })
     expect(library.addShared(code, null).content).toMatchObject({ steps: [{ x: 100, y: 50 }, {}] })
