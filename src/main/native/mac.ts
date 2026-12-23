@@ -57,6 +57,7 @@ export function createMacBackend(): Backend {
   const CFArrayGetValueAtIndex = cf.func('void *CFArrayGetValueAtIndex(void *array, long index)')
   const CFDictionaryGetValue = cf.func('void *CFDictionaryGetValue(void *dictionary, void *key)')
   const CFNumberGetValue = cf.func('bool CFNumberGetValue(void *number, long type, _Out_ double *value)')
+  const CFBooleanGetValue = cf.func('bool CFBooleanGetValue(void *boolean)')
   const CFBooleanTrue = koffi.decode(cf.symbol('kCFBooleanTrue', 'void *'), 'void *') as Ref
 
   const CGEventCreate = services.func('void *CGEventCreate(void *source)')
@@ -215,9 +216,36 @@ export function createMacBackend(): Backend {
     return event
   }
 
+  const frontWindow = (): Win | undefined => onScreen().find(isNormal)
+  /** Being drawn in front comes first; only an active program with this window focused takes clicks. */
+  const takesInput = (w: Win): boolean => {
+    if (w.pid === process.pid) return true
+    const app = AXUIElementCreateApplication(w.pid) as Ref
+    AXUIElementSetMessagingTimeout(app, 0.5)
+    const value = [null as Ref]
+    // Programs that do not answer are taken to be ready, since there is no better information.
+    let ready = true
+    if (AXUIElementCopyAttributeValue(app, str('AXFrontmost'), value) === 0 && value[0]) {
+      ready = CFBooleanGetValue(value[0]) as boolean
+      CFRelease(value[0])
+    }
+    if (ready && AXUIElementCopyAttributeValue(app, str('AXFocusedWindow'), value) === 0 && value[0]) {
+      const id = [0]
+      if (AXUIElementGetWindow(value[0], id) === 0) ready = id[0] === w.id
+      CFRelease(value[0])
+    }
+    CFRelease(app)
+    return ready
+  }
+  let checked: { list: Win[]; id: string | null } | null = null
+  /** The window that takes input, or null while the system is still switching. */
   const activeWindow = (): string | null => {
-    const front = onScreen().find(isNormal)
-    return front ? String(front.id) : null
+    const list = onScreen()
+    if (checked?.list !== list) {
+      const front = frontWindow()
+      checked = { list, id: front && takesInput(front) ? String(front.id) : null }
+    }
+    return checked.id
   }
   const activate = (id: string): void => {
     const w = find(id)
@@ -240,16 +268,16 @@ export function createMacBackend(): Backend {
     if (giveBack) clearInterval(giveBack)
     giveBack = null
     // Clicking in the user's own window means that they have moved to another one.
-    if (userWindow === null || userWindow === id) userWindow = activeWindow()
+    if (userWindow === null || userWindow === id) userWindow = activeWindow() ?? (frontWindow() ? String(frontWindow()!.id) : null)
     clicked.add(id)
   }
   const afterBackgroundClick = (): void => {
     if (giveBack) clearInterval(giveBack)
     const end = performance.now() + GIVE_BACK_MS
     giveBack = setInterval(() => {
-      const front = activeWindow()
+      const front = String(frontWindow()?.id)
       // Only take the focus from a window we clicked, never from one the user chose.
-      if (userWindow && front !== userWindow && front && clicked.has(front)) activate(userWindow)
+      if (userWindow && activeWindow() !== userWindow && (front === userWindow || clicked.has(front))) activate(userWindow)
       if (performance.now() < end) return
       clearInterval(giveBack!)
       giveBack = userWindow = null
