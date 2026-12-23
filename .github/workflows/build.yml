@@ -19,7 +19,7 @@ jobs:
       matrix:
         include:
           - { name: Windows, os: windows-latest, file: AutoClicker-Windows.exe, app: release/win-unpacked/AutoClicker.exe }
-          - { name: Mac, os: macos-latest, file: AutoClicker-Mac.dmg, app: release/mac-universal/AutoClicker.app/Contents/MacOS/AutoClicker }
+          - { name: Mac, os: macos-15-intel, file: AutoClicker-Mac.dmg, app: release/mac-universal/AutoClicker.app/Contents/MacOS/AutoClicker }
           - { name: Linux, os: ubuntu-latest, file: AutoClicker-Linux.AppImage, app: release/linux-unpacked/autoclicker }
     steps:
       - uses: actions/checkout@v4
@@ -29,9 +29,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node node_modules/electron/install.js
-      - name: Add the Intel library, so one Mac app runs on both chips
+      - name: Add the libraries for both chips, so one Mac app runs on either
         if: runner.os == 'macOS'
-        run: npm install --no-save --force "@koromix/koffi-darwin-x64@$(node -p "require('koffi/package.json').version")"
+        run: |
+          VERSION=$(node -p "require('koffi/package.json').version")
+          npm install --no-save --force "@koromix/koffi-darwin-x64@$VERSION" "@koromix/koffi-darwin-arm64@$VERSION"
       - name: Start a desktop
         if: runner.os == 'Linux'
         run: |
