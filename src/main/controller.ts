@@ -1,8 +1,8 @@
-import { BrowserWindow, clipboard, dialog, globalShortcut, screen as electronScreen } from 'electron'
+import { BrowserWindow, clipboard, dialog, globalShortcut, screen as electronScreen, systemPreferences } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { comboAccelerator, keyById, sameCombo } from '../shared/keys'
+import { comboAccelerator, IS_MAC, keyById, MOD_KEYS, sameCombo } from '../shared/keys'
 import { contentOf, isWorthKeeping, sameContent } from '../shared/macros'
 import { DEFAULT_DELAY, sanitize } from '../shared/settings'
 import { HOTKEY_ACTIONS, type AppState, type HotkeyAction, type Point, type Settings, type SharedResult } from '../shared/types'
@@ -66,6 +66,13 @@ export class Controller {
       this.state.screen = this.backend.screen()
     } catch (e) {
       this.state.notice = { kind: 'error', text: message(e) }
+    }
+    // macOS lets a program click and type only after the user allows it. This also shows the system's own prompt.
+    if (IS_MAC && !systemPreferences.isTrustedAccessibilityClient(true)) {
+      this.state.notice = {
+        kind: 'error',
+        text: 'Your Mac is blocking the clicks. Turn on AutoClicker in System Settings > Privacy & Security > Accessibility, then open it again.'
+      }
     }
     this.library = new MacroLibrary(join(dirname(file), 'macros.dat'))
     if (this.library.damagedCopy) this.state.notice = { kind: 'error', text: `Your saved macros could not be read. The file was kept as ${this.library.damagedCopy}.` }
@@ -246,7 +253,7 @@ export class Controller {
 
   private sendPins(): void {
     const { mode, steps } = this.state.settings
-    const pins = mode === 'sequence' ? steps.flatMap((s, i) => (s.kind === 'click' ? [{ ...electronScreen.screenToDipPoint(s), n: i + 1 }] : [])) : []
+    const pins = mode === 'sequence' ? steps.flatMap((s, i) => (s.kind === 'click' ? [{ ...toDip(s), n: i + 1 }] : [])) : []
     for (const o of this.overlays) {
       if (o.isDestroyed()) continue
       const { x, y } = o.getBounds()
@@ -461,7 +468,7 @@ export class Controller {
       const combo = hotkeys[action]
       const clash = HOTKEY_ACTIONS.slice(0, i).find((other) => sameCombo(hotkeys[other], combo))
       if (clash) errors[action] = `Already used for "${ACTION_NAMES[clash]}".`
-      else if (keyById(combo.key)?.typing && !combo.mods.some((m) => m !== 'shift')) errors[action] = 'Add Ctrl or Alt, or you could no longer type this key.'
+      else if (keyById(combo.key)?.typing && !combo.mods.some((m) => m !== 'shift')) errors[action] = `Add ${MOD_KEYS.ctrl.label} or ${MOD_KEYS.alt.label}, or you could no longer type this key.`
       else if (!tryRegister(comboAccelerator(combo), run[action])) errors[action] = 'Another program already uses this key. Choose a different one.'
     })
     this.state.hotkeyErrors = errors
@@ -497,6 +504,9 @@ export class Controller {
     globalShortcut.unregisterAll()
   }
 }
+
+/** macOS already uses scaled points everywhere, and has no conversion function. */
+const toDip = (p: Point): Point => (IS_MAC ? { x: p.x, y: p.y } : electronScreen.screenToDipPoint(p))
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { comboLabel, keyById, MODS, type Combo } from '../../shared/keys'
+import { comboLabel, IS_MAC, keyById, MODS, type Combo } from '../../shared/keys'
 import { MAX_DELAY, MIN_DELAY } from '../../shared/settings'
 import type { Api, MouseButton } from '../../shared/types'
 
@@ -140,7 +140,7 @@ export function KeyCapture(props: { children: ReactNode; className?: string; lab
       e.preventDefault()
       e.stopPropagation()
       if (!keyById(e.code)) return
-      const held = { ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey }
+      const held = { ctrl: IS_MAC ? e.metaKey : e.ctrlKey, shift: e.shiftKey, alt: e.altKey }
       onCapture({ key: e.code, mods: MODS.filter((m) => held[m]) })
       setListening(false)
     }

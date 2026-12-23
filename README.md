@@ -2,25 +2,15 @@
 
 A desktop auto clicker that anyone can use. Click one spot or a whole list of spots in order, repeat it as often as you like, and do the same thing in several windows at once.
 
-Works on **Windows 10 and 11**, and on Linux with X11. macOS is not supported.
+## Get it
 
-## Run it
+Each system has its own file. There is nothing else to install.
 
-You need [Node.js](https://nodejs.org) 22 or newer.
-
-```bash
-npm install
-```
-
-```bash
-npm run dev
-```
-
-To make a Windows installer and a portable `.exe` (in the `release` folder), run this on Windows:
-
-```bash
-npm run dist
-```
+| System | File | How to open it |
+| --- | --- | --- |
+| Windows 10 and 11 | `AutoClicker-Windows.exe` | Double-click it. If Windows shows "unknown publisher", choose *More info*, then *Run anyway*. |
+| Mac (Apple and Intel chips) | `AutoClicker-Mac.dmg` | Open it and drag AutoClicker to Applications. The first time, macOS blocks it: go to *System Settings > Privacy & Security* and choose *Open Anyway*. Then turn on AutoClicker under *Accessibility* there, and open it again. |
+| Linux (64-bit, X11) | `AutoClicker-Linux.AppImage` | Allow it to run (*Properties > Permissions*, or `chmod +x`), then double-click it. |
 
 ## Use it
 
@@ -56,7 +46,7 @@ To share one, press *Share* and send the code or the `.acmacro` file. Your frien
 | F9 | Add the pointer position |
 | F10 | Turn live mirroring on or off |
 
-You can change them all in the Hotkeys tab. Give Start and Stop the same key to use it as an on/off switch.
+On a Mac laptop, hold Fn as well. You can change them all in the Hotkeys tab. Give Start and Stop the same key to use it as an on/off switch.
 
 ### Multiple windows
 
@@ -74,7 +64,20 @@ Open the *Multiple windows* tab and tick the windows you want to control.
 - **Shortcuts in mirrored windows.** Typing, capital letters and Ctrl + letter are passed on. Alt and Windows key combinations are not, so switching windows stays safe.
 - **Minimized windows** cannot receive clicks. Restore them first.
 
+- **Ctrl and Cmd.** A shortcut such as `Ctrl + V` becomes `Cmd + V` on a Mac, so shared macros work on both.
+
 ## For developers
+
+You need [Node.js](https://nodejs.org) 22 or newer. Only developers do, not the people using the app.
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
 
 | Path | What is there |
 | --- | --- |
@@ -82,9 +85,17 @@ Open the *Multiple windows* tab and tick the windows you want to control.
 | `src/main/runner.ts` | Plays the list, on screen or in several windows |
 | `src/main/recorder.ts`, `mirror.ts` | Recording and live mirroring |
 | `src/main/library.ts`, `codec.ts` | Saved macros and their encryption |
-| `src/main/native` | Windows (Win32) and Linux (X11) input |
+| `src/main/native` | Windows (Win32), macOS (Quartz) and Linux (X11) input |
 | `src/renderer` | The interface (React) |
 
 ```bash
 npm test
 ```
+
+This one opens the app and really moves your mouse, so leave the computer alone while it runs:
+
+```bash
+npm run test:e2e
+```
+
+GitHub builds and tests all three files on every push (`.github/workflows/build.yml`). Pushing a tag such as `v1.3.0` also publishes them as a release.

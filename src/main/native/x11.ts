@@ -5,7 +5,7 @@ import type { MouseButton, Point, Rect } from '../../shared/types'
 import type { Backend } from './backend'
 
 const BUTTON: Record<MouseButton, number> = { left: 1, middle: 2, right: 3 }
-const EVENT = { KeyPress: 2, KeyRelease: 3, ButtonPress: 4, ButtonRelease: 5, MotionNotify: 6, ClientMessage: 33 }
+const EVENT = { KeyPress: 2, KeyRelease: 3, ButtonPress: 4, ButtonRelease: 5, MotionNotify: 6, FocusIn: 9, ClientMessage: 33 }
 /** Event mask an X client selects to receive each event type. */
 const MASK: Record<number, number> = { 2: 1, 3: 2, 4: 4, 5: 8, 6: 64 }
 const MOD_STATE: Record<Mod, number> = { shift: 1, ctrl: 4, alt: 8 }
@@ -130,6 +130,19 @@ export function createX11Backend(): Backend {
     XSendEvent(display, w, false, MASK[type], e)
     XFlush(display)
   }
+  /**
+   * Browsers ignore keys, and pull themselves to the front on a click, unless they think they are focused.
+   * This tells only that window so; the real focus stays where it is.
+   */
+  const pretendFocus = (top: number): void => {
+    if (numbers(root, '_NET_ACTIVE_WINDOW')[0] === top) return
+    const e = Buffer.alloc(192)
+    e.writeInt32LE(EVENT.FocusIn, 0)
+    e.writeInt32LE(1, 16)
+    e.writeBigUInt64LE(BigInt(top), 32)
+    e.writeInt32LE(3, 44)
+    XSendEvent(display, top, false, 1 << 21, e)
+  }
   const stateOf = (mods: Mod[] = []): number => mods.reduce((s, m) => s | MOD_STATE[m], 0)
   const keycode = (sym: number): number => XKeysymToKeycode(display, sym) as number
 
@@ -207,6 +220,7 @@ export function createX11Backend(): Backend {
       const state = stateOf(e.mods)
       switch (e.type) {
         case 'down':
+          pretendFocus(top)
           lastClicked.set(top, { x: e.x, y: e.y })
           send(EVENT.MotionNotify, top, e, state, 0)
           send(EVENT.ButtonPress, top, e, state, BUTTON[e.button])
@@ -230,6 +244,7 @@ export function createX11Backend(): Backend {
       const key = keyById(combo.key)
       if (!key) return
       const top = Number(id)
+      if (down) pretendFocus(top)
       send(down ? EVENT.KeyPress : EVENT.KeyRelease, top, typingPlace(top), stateOf(combo.mods), keycode(key.sym))
     },
     sendMod(id, mod, down) {

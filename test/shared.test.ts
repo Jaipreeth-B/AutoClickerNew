@@ -17,6 +17,11 @@ describe('keys', () => {
     }
   })
 
+  it('has a different Mac code for every key', () => {
+    expect(new Set(KEYS.map((k) => k.mac)).size).toBe(KEYS.length)
+    expect(KEYS.every((k) => Number.isInteger(k.mac))).toBe(true)
+  })
+
   it('treats the numpad with Num Lock off as navigation keys', () => {
     expect(keyByHook(UiohookKey.NumpadHome)?.id).toBe('Home')
     expect(keyByHook(UiohookKey.NumpadArrowUp)?.id).toBe('ArrowUp')
@@ -25,7 +30,7 @@ describe('keys', () => {
   it('formats combinations', () => {
     const c = { key: 'KeyA', mods: ['shift' as const, 'ctrl' as const] }
     expect(comboLabel(c)).toBe('Ctrl + Shift + A')
-    expect(comboAccelerator(c)).toBe('Control+Shift+A')
+    expect(comboAccelerator(c)).toBe('CommandOrControl+Shift+A')
     expect(keyById('F12')).toMatchObject({ vk: 0x7b, sym: 0xffc9 })
   })
 })

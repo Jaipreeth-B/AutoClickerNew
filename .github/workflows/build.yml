@@ -1,0 +1,77 @@
+name: Build and test
+
+on: push
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest, file: AutoClicker-Windows.exe, app: release/win-unpacked/AutoClicker.exe }
+          - { name: Mac, os: macos-latest, file: AutoClicker-Mac.dmg, app: release/mac-universal/AutoClicker.app/Contents/MacOS/AutoClicker }
+          - { name: Linux, os: ubuntu-latest, file: AutoClicker-Linux.AppImage, app: release/linux-unpacked/autoclicker }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - name: Add the Intel library, so one Mac app runs on both chips
+        if: runner.os == 'macOS'
+        run: npm install --no-save --force "@koromix/koffi-darwin-x64@$(node -p "require('koffi/package.json').version")"
+      - name: Start a desktop
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq xvfb openbox
+          Xvfb :99 -screen 0 1600x900x24 &
+          sleep 2
+          DISPLAY=:99 openbox &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+      - run: npm test
+      - run: npm run build
+      - run: npx electron-builder --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: release/${{ matrix.file }}
+          if-no-files-found: error
+          compression-level: 0
+      - name: Test the packaged app with real clicks
+        run: npm run test:e2e
+        env:
+          APP_PATH: ${{ github.workspace }}/${{ matrix.app }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-${{ matrix.name }}
+          path: test-results
+          if-no-files-found: ignore
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: app
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: AutoClicker-*
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" AutoClicker-* --repo "$GITHUB_REPOSITORY" --title "AutoClicker ${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
