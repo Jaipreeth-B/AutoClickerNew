@@ -6,6 +6,7 @@ import electronPath from 'electron'
 import { _electron, type ElectronApplication, type Page } from 'playwright-core'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createBackend } from '../../src/main/native'
+import { bringToFront } from '../../src/main/runner'
 import type { Api, AppState, ClickStep, Settings } from '../../src/shared/types'
 
 /**
@@ -40,7 +41,8 @@ const waitFor = async (what: string, check: () => boolean | Promise<boolean>, ms
 }
 const idle = (): Promise<void> => waitFor('idle', async () => (await state()).phase === 'idle')
 const click = async (n: Name, x: number, y: number, button: 'left' | 'right' = 'left'): Promise<void> => {
-  if (backend.prepareClick?.(at(n, x, y))) await sleep(200)
+  const inactive = backend.inactiveAt?.(at(n, x, y))
+  if (inactive) await bringToFront(backend, inactive, new AbortController().signal)
   backend.moveTo(at(n, x, y))
   await sleep(80)
   backend.mouse(button, true)
@@ -189,6 +191,7 @@ describe('AutoClicker', () => {
     await sleep(400)
     await press('KeyW')
     await waitFor('mirrored', () => fresh('two').includes('key KeyW'))
+    // The user keeps working in the first window.
     expect(backend.title(backend.activeWindow()!)).toBe('Target one')
     await shot('mirroring')
     await press('F10')

@@ -27,8 +27,9 @@ const EXCLUDE_DESKTOP = 16
 const LIST_MAX_AGE_MS = 30
 /** How long the pointer may take to get where it was sent. */
 const SETTLE_MS = 100
-/** How long after a background click the previous window gets the focus back. */
-const GIVE_BACK_MS = 60
+/** A background click can bring its window to the front late, so watch for that this long. */
+const GIVE_BACK_MS = 600
+const GIVE_BACK_CHECK_MS = 40
 
 type Ref = unknown
 interface Win {
@@ -234,19 +235,26 @@ export function createMacBackend(): Backend {
   // window the user was in gets the focus back once the clicks are done.
   let userWindow: string | null = null
   let giveBack: NodeJS.Timeout | null = null
-  const beforeBackgroundClick = (): void => {
-    if (giveBack) clearTimeout(giveBack)
+  const clicked = new Set<string>()
+  const beforeBackgroundClick = (id: string): void => {
+    if (giveBack) clearInterval(giveBack)
     giveBack = null
-    userWindow ??= activeWindow()
+    // Clicking in the user's own window means that they have moved to another one.
+    if (userWindow === null || userWindow === id) userWindow = activeWindow()
+    clicked.add(id)
   }
   const afterBackgroundClick = (): void => {
-    if (giveBack) clearTimeout(giveBack)
-    giveBack = setTimeout(() => {
-      const window = userWindow
+    if (giveBack) clearInterval(giveBack)
+    const end = performance.now() + GIVE_BACK_MS
+    giveBack = setInterval(() => {
+      const front = activeWindow()
+      // Only take the focus from a window we clicked, never from one the user chose.
+      if (userWindow && front !== userWindow && front && clicked.has(front)) activate(userWindow)
+      if (performance.now() < end) return
+      clearInterval(giveBack!)
       giveBack = userWindow = null
-      staleBefore = performance.now()
-      if (window && activeWindow() !== window) activate(window)
-    }, GIVE_BACK_MS)
+      clicked.clear()
+    }, GIVE_BACK_CHECK_MS)
   }
 
   return {
@@ -265,12 +273,11 @@ export function createMacBackend(): Backend {
       aimed = { at: { x: p.x, y: p.y }, time: performance.now() }
       post(mouseEvent(MOUSE_MOVED, p, 0, 0))
     },
-    prepareClick(p) {
+    inactiveAt(p) {
       // Menus and other floating things take clicks as they are.
       const top = onScreen().find((w) => w.alpha > 0 && contains(w.rect, p))
-      if (!top || !isNormal(top) || top.pid === process.pid || String(top.id) === activeWindow()) return false
-      activate(String(top.id))
-      return true
+      if (!top || !isNormal(top) || top.pid === process.pid || String(top.id) === activeWindow()) return null
+      return String(top.id)
     },
     mouse(button, down, second = false) {
       const b = BUTTON[button]
@@ -327,7 +334,7 @@ export function createMacBackend(): Backend {
       if (e.type === 'move') return aim(mouseEvent(e.button ? BUTTON[e.button].drag : MOUSE_MOVED, at, e.button ? BUTTON[e.button].number : 0, 0, flags))
       const b = BUTTON[e.button]
       if (e.type === 'down') {
-        beforeBackgroundClick()
+        beforeBackgroundClick(id)
         aim(mouseEvent(MOUSE_MOVED, at, 0, 0, flags))
       }
       aim(mouseEvent(e.type === 'down' ? b.down : b.up, at, b.number, e.double ? 2 : 1, flags))

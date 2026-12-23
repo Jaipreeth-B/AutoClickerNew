@@ -50,13 +50,17 @@ describe('runPlan on the screen', () => {
   })
 
   it('waits for the window to be ready where the first click would be lost', async () => {
-    const f = fakeBackend()
-    let asked = 0
-    f.backend.prepareClick = () => asked++ === 0
-    const started = performance.now()
+    const f = fakeBackend({ a: { x: 0, y: 0, width: 50, height: 50 } })
+    f.backend.inactiveAt = () => (f.state.active === 'a' ? null : 'a')
+    f.backend.activate = () => {
+      f.log.push('activate')
+      setTimeout(() => {
+        f.log.push('active')
+        f.state.active = 'a'
+      }, 120)
+    }
     await run(plan({ steps: [click(1, 2), click(3, 4)] }), f)
-    expect(performance.now() - started).toBeGreaterThan(50)
-    expect(input(f.log)).toHaveLength(4)
+    expect(input(f.log)).toEqual(['activate', 'active', 'left down 1,2', 'left up 1,2', 'left down 3,4', 'left up 3,4'])
   })
 
   it('never clicks its own window', async () => {

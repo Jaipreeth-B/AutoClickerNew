@@ -54,9 +54,26 @@ export function sleep(ms: number, signal: AbortSignal): Promise<void> {
   })
 }
 
-/** Time for a window to come to the front before it gets input. */
-const FOCUS_SETTLE_MS = 60
+/** Longest wait for a window to come to the front. Slow computers and busy programs need a while. */
+const FOCUS_LIMIT_MS = 1000
+const FOCUS_CHECK_MS = 15
+/** Being in front is not yet being ready for input. */
+const FOCUS_SETTLE_MS = 40
 const MAX_HOLD_MS = 20
+
+/** Resolves to false if the window did not come to the front. */
+export async function bringToFront(backend: Backend, id: string, signal: AbortSignal): Promise<boolean> {
+  if (backend.activeWindow() === id) return true
+  backend.activate(id)
+  for (const end = performance.now() + FOCUS_LIMIT_MS; performance.now() < end; ) {
+    await sleep(FOCUS_CHECK_MS, signal)
+    if (signal.aborted) return false
+    if (backend.activeWindow() !== id) continue
+    await sleep(FOCUS_SETTLE_MS, signal)
+    return !signal.aborted && backend.activeWindow() === id
+  }
+  return false
+}
 
 export async function runPlan(
   plan: Plan,
@@ -91,7 +108,8 @@ export async function runPlan(
         skippedOwn++
         return
       }
-      if (backend.prepareClick?.(at)) await sleep(FOCUS_SETTLE_MS, signal)
+      const inactive = backend.inactiveAt?.(at)
+      if (inactive) await bringToFront(backend, inactive, signal)
       if (signal.aborted) return
       if (!plan.followCursor) backend.moveTo(at)
     }
@@ -128,12 +146,8 @@ export async function runPlan(
 
     for (const id of targets) {
       if (signal.aborted) return
-      if (backend.activeWindow() !== id) {
-        backend.activate(id)
-        await sleep(FOCUS_SETTLE_MS, signal)
-        // Never send real input to whatever else happens to be in front.
-        if (signal.aborted || backend.activeWindow() !== id) continue
-      }
+      // Never send real input to whatever else happens to be in front.
+      if (!(await bringToFront(backend, id, signal))) continue
       const rect = backend.clientRect(id)
       if (!rect) continue
       if (from) {
