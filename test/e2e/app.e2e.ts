@@ -128,6 +128,19 @@ describe('AutoClicker', () => {
     expect(fresh('one').every((l) => l.startsWith('click 100,100 0'))).toBe(true)
   })
 
+  it('keeps up a rapid pace', async () => {
+    await save({ mode: 'single', repeat: { kind: 'count', count: 100 }, single: { target: 'cursor', point: null, button: 'left', double: false, intervalMs: 20 } })
+    backend.moveTo(at('one', 100, 60))
+    await sleep(300)
+    await press('F6')
+    await waitFor('first click', () => fresh('one').length > 0)
+    const began = performance.now()
+    await waitFor('100 clicks', () => fresh('one').length === 100)
+    const took = performance.now() - began
+    console.log(`100 clicks at 20 ms took ${Math.round(took)} ms`)
+    expect(took).toBeLessThan(2600)
+  })
+
   it('records real clicks', async () => {
     await save({ mode: 'sequence', steps: [] })
     await press('F8')
