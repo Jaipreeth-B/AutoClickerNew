@@ -40,6 +40,7 @@ const waitFor = async (what: string, check: () => boolean | Promise<boolean>, ms
 }
 const idle = (): Promise<void> => waitFor('idle', async () => (await state()).phase === 'idle')
 const click = async (n: Name, x: number, y: number, button: 'left' | 'right' = 'left'): Promise<void> => {
+  if (backend.prepareClick?.(at(n, x, y))) await sleep(200)
   backend.moveTo(at(n, x, y))
   await sleep(80)
   backend.mouse(button, true)
@@ -188,6 +189,7 @@ describe('AutoClicker', () => {
     await sleep(400)
     await press('KeyW')
     await waitFor('mirrored', () => fresh('two').includes('key KeyW'))
+    expect(backend.title(backend.activeWindow()!)).toBe('Target one')
     await shot('mirroring')
     await press('F10')
     await waitFor('mirroring off', async () => !(await state()).mirroring)

@@ -49,6 +49,16 @@ describe('runPlan on the screen', () => {
     expect(f.log.at(-1)).toBe('timing false')
   })
 
+  it('waits for the window to be ready where the first click would be lost', async () => {
+    const f = fakeBackend()
+    let asked = 0
+    f.backend.prepareClick = () => asked++ === 0
+    const started = performance.now()
+    await run(plan({ steps: [click(1, 2), click(3, 4)] }), f)
+    expect(performance.now() - started).toBeGreaterThan(50)
+    expect(input(f.log)).toHaveLength(4)
+  })
+
   it('never clicks its own window', async () => {
     const f = fakeBackend({ [OWN]: { x: 0, y: 0, width: 50, height: 50 } })
     const result = await run(plan({ steps: [click(10, 10), click(100, 100)] }), f)

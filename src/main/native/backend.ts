@@ -14,6 +14,11 @@ export interface Backend {
 
   /** Real input, exactly as if the user did it. */
   moveTo(p: Point): void
+  /**
+   * macOS spends the first click on an inactive window on activating it. This activates the window
+   * at a point instead, and returns true if the click should wait a moment for that.
+   */
+  prepareClick?(p: Point): boolean
   /** `second` marks the second press of a double-click, which macOS needs to be told. */
   mouse(button: MouseButton, down: boolean, second?: boolean): void
   key(combo: Combo, down: boolean): void

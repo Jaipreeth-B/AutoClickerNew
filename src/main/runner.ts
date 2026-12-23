@@ -91,6 +91,8 @@ export async function runPlan(
         skippedOwn++
         return
       }
+      if (backend.prepareClick?.(at)) await sleep(FOCUS_SETTLE_MS, signal)
+      if (signal.aborted) return
       if (!plan.followCursor) backend.moveTo(at)
     }
     await pressForReal(step)
