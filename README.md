@@ -62,6 +62,7 @@ Open the *Multiple windows* tab and tick the windows you want to control.
 - **A window ignores the clicks.** Some programs only accept real input. Use *One after another*. Live mirroring always works in the background, so it cannot control those programs.
 - **The program runs as administrator.** Windows blocks input from normal programs, so run AutoClicker as administrator too.
 - **Shortcuts in mirrored windows.** Typing, capital letters and Ctrl + letter are passed on. Alt and Windows key combinations are not, so switching windows stays safe.
+- **Mac background clicks** bring the clicked window to the front for a moment. Your own window gets the focus back right after.
 - **Minimized windows** cannot receive clicks. Restore them first.
 
 - **Ctrl and Cmd.** A shortcut such as `Ctrl + V` becomes `Cmd + V` on a Mac, so shared macros work on both.

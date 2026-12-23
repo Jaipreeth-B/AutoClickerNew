@@ -19,7 +19,7 @@ const MOD: Record<Mod, { key: number; flag: number }> = {
 const FN_FLAG = 0x800000
 const FN_KEYS = /^(F\d+|Arrow.*|Page.*|Home|End|Insert|Delete)$/
 
-const FIELD = { clickState: 1, buttonNumber: 3, windowUnderPointer: 91, windowHandlingPointer: 92 }
+const FIELD = { clickState: 1, buttonNumber: 3, window: 51, windowUnderPointer: 91, windowHandlingPointer: 92 }
 const UTF8 = 0x08000100
 const ON_SCREEN_ONLY = 1
 const EXCLUDE_DESKTOP = 16
@@ -27,6 +27,8 @@ const EXCLUDE_DESKTOP = 16
 const LIST_MAX_AGE_MS = 30
 /** How long the pointer may take to get where it was sent. */
 const SETTLE_MS = 100
+/** How long after a background click the previous window gets the focus back. */
+const GIVE_BACK_MS = 60
 
 type Ref = unknown
 interface Win {
@@ -67,6 +69,8 @@ export function createMacBackend(): Backend {
   const CGEventSetLocation = services.func('void CGEventSetLocation(void *event, CGPoint at)')
   const CGEventSetFlags = services.func('void CGEventSetFlags(void *event, uint64 flags)')
   const CGEventSetIntegerValueField = services.func('void CGEventSetIntegerValueField(void *event, uint32 field, int64 value)')
+  // Also not in Apple's headers. Windows in the background ignore a click that lacks it.
+  const CGEventSetWindowLocation = services.func('void CGEventSetWindowLocation(void *event, CGPoint at)')
   const CGEventPost = services.func('void CGEventPost(uint32 tap, void *event)')
   const CGEventPostToPid = services.func('void CGEventPostToPid(int32 pid, void *event)')
   const CGWindowListCopyWindowInfo = services.func('void *CGWindowListCopyWindowInfo(uint32 options, uint32 window)')
@@ -123,11 +127,12 @@ export function createMacBackend(): Backend {
     CFRelease(list)
     return found
   }
+  let staleBefore = -Infinity
   const cached = (options: number): (() => Win[]) => {
     let at = -Infinity
     let list: Win[] = []
     return () => {
-      if (performance.now() - at > LIST_MAX_AGE_MS) {
+      if (at < staleBefore || performance.now() - at > LIST_MAX_AGE_MS) {
         list = fetchWindows(options)
         at = performance.now()
       }
@@ -209,6 +214,41 @@ export function createMacBackend(): Backend {
     return event
   }
 
+  const activeWindow = (): string | null => {
+    const front = onScreen().find(isNormal)
+    return front ? String(front.id) : null
+  }
+  const activate = (id: string): void => {
+    const w = find(id)
+    if (!w) return
+    eachAccessible(w.pid, (window, windowId, app) => {
+      if (windowId !== w.id) return
+      AXUIElementSetAttributeValue(window, str('AXMain'), CFBooleanTrue)
+      AXUIElementPerformAction(window, str('AXRaise'))
+      AXUIElementSetAttributeValue(app, str('AXFrontmost'), CFBooleanTrue)
+    })
+    staleBefore = performance.now()
+  }
+
+  // A click brings its window to the front even when sent in the background, so the
+  // window the user was in gets the focus back once the clicks are done.
+  let userWindow: string | null = null
+  let giveBack: NodeJS.Timeout | null = null
+  const beforeBackgroundClick = (): void => {
+    if (giveBack) clearTimeout(giveBack)
+    giveBack = null
+    userWindow ??= activeWindow()
+  }
+  const afterBackgroundClick = (): void => {
+    if (giveBack) clearTimeout(giveBack)
+    giveBack = setTimeout(() => {
+      const window = userWindow
+      giveBack = userWindow = null
+      staleBefore = performance.now()
+      if (window && activeWindow() !== window) activate(window)
+    }, GIVE_BACK_MS)
+  }
+
   return {
     screen() {
       const displays = new Uint32Array(16)
@@ -224,6 +264,13 @@ export function createMacBackend(): Backend {
     moveTo(p) {
       aimed = { at: { x: p.x, y: p.y }, time: performance.now() }
       post(mouseEvent(MOUSE_MOVED, p, 0, 0))
+    },
+    prepareClick(p) {
+      // Menus and other floating things take clicks as they are.
+      const top = onScreen().find((w) => w.alpha > 0 && contains(w.rect, p))
+      if (!top || !isNormal(top) || top.pid === process.pid || String(top.id) === activeWindow()) return false
+      activate(String(top.id))
+      return true
     },
     mouse(button, down, second = false) {
       const b = BUTTON[button]
@@ -252,33 +299,23 @@ export function createMacBackend(): Backend {
       const w = onScreen().find((x) => x.alpha > 0 && contains(x.rect, p) && (x.pid === process.pid ? !skipOwn : isNormal(x)))
       return w ? { id: String(w.id), own: w.pid === process.pid } : null
     },
-    activeWindow() {
-      const front = onScreen().find(isNormal)
-      return front ? String(front.id) : null
-    },
+    activeWindow,
     clientRect: (id) => find(id)?.rect ?? null,
     title(id) {
       const w = find(id)
       return w ? accessibleTitles(w.pid).get(w.id) || w.title || w.app : ''
     },
-    activate(id) {
-      const w = find(id)
-      if (!w) return
-      eachAccessible(w.pid, (window, windowId, app) => {
-        if (windowId !== w.id) return
-        AXUIElementSetAttributeValue(window, str('AXMain'), CFBooleanTrue)
-        AXUIElementPerformAction(window, str('AXRaise'))
-        AXUIElementSetAttributeValue(app, str('AXFrontmost'), CFBooleanTrue)
-      })
-    },
+    activate,
 
     sendMouse(id, e) {
       const w = find(id)
       if (!w) return
       const at = { x: w.rect.x + e.x, y: w.rect.y + e.y }
       const aim = (event: Ref): void => {
+        CGEventSetIntegerValueField(event, FIELD.window, w.id)
         CGEventSetIntegerValueField(event, FIELD.windowUnderPointer, w.id)
         CGEventSetIntegerValueField(event, FIELD.windowHandlingPointer, w.id)
+        CGEventSetWindowLocation(event, { x: e.x, y: e.y })
         post(event, w.pid)
       }
       const flags = flagsOf(e.mods)
@@ -289,8 +326,12 @@ export function createMacBackend(): Backend {
       }
       if (e.type === 'move') return aim(mouseEvent(e.button ? BUTTON[e.button].drag : MOUSE_MOVED, at, e.button ? BUTTON[e.button].number : 0, 0, flags))
       const b = BUTTON[e.button]
-      if (e.type === 'down') aim(mouseEvent(MOUSE_MOVED, at, 0, 0, flags))
+      if (e.type === 'down') {
+        beforeBackgroundClick()
+        aim(mouseEvent(MOUSE_MOVED, at, 0, 0, flags))
+      }
       aim(mouseEvent(e.type === 'down' ? b.down : b.up, at, b.number, e.double ? 2 : 1, flags))
+      if (e.type === 'up') afterBackgroundClick()
     },
     sendKey(id, combo, down) {
       const w = find(id)
