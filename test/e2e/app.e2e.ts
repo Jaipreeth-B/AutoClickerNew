@@ -1,0 +1,183 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import electronPath from 'electron'
+import { _electron, type ElectronApplication, type Page } from 'playwright-core'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { createBackend } from '../../src/main/native'
+import type { Api, AppState, ClickStep, Settings } from '../../src/shared/types'
+
+/**
+ * Drives the real app against two real windows, using real input on whatever system runs it.
+ * Set APP_PATH to test a packaged app instead of the build in `out`.
+ */
+const shots = resolve('test-results')
+const dir = mkdtempSync(join(tmpdir(), 'autoclicker-'))
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+const backend = createBackend()
+const ci = process.platform === 'linux' ? ['--no-sandbox'] : []
+
+const SIZE = { width: 240, height: 180 }
+const targets = {
+  one: { log: join(dir, 'one.log'), x: 40, y: 60 },
+  two: { log: join(dir, 'two.log'), x: 40, y: 320 }
+}
+type Name = keyof typeof targets
+const children: ChildProcess[] = []
+let app: ElectronApplication
+let page: Page
+const seen: Record<Name, number> = { one: 0, two: 0 }
+
+const lines = (n: Name): string[] => readFileSync(targets[n].log, 'utf8').split('\n').filter(Boolean)
+const fresh = (n: Name): string[] => lines(n).slice(seen[n])
+const state = (): Promise<AppState> => page.evaluate(() => (window as unknown as { api: Api }).api.getState())
+const save = (patch: Partial<Settings>): Promise<void> => page.evaluate((p) => (window as unknown as { api: Api }).api.save(p), patch)
+const at = (n: Name, x: number, y: number): { x: number; y: number } => ({ x: targets[n].x + x, y: targets[n].y + y })
+const waitFor = async (what: string, check: () => boolean | Promise<boolean>, ms = 8000): Promise<void> => {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await check()) return
+  throw new Error(`Timed out: ${what}. one=${JSON.stringify(fresh('one'))} two=${JSON.stringify(fresh('two'))} ${JSON.stringify((await state()).notice)}`)
+}
+const idle = (): Promise<void> => waitFor('idle', async () => (await state()).phase === 'idle')
+const click = async (n: Name, x: number, y: number, button: 'left' | 'right' = 'left'): Promise<void> => {
+  backend.moveTo(at(n, x, y))
+  await sleep(80)
+  backend.mouse(button, true)
+  await sleep(40)
+  backend.mouse(button, false)
+}
+const press = async (key: string): Promise<void> => {
+  backend.key({ key, mods: [] }, true)
+  await sleep(40)
+  backend.key({ key, mods: [] }, false)
+}
+const step = (n: Name, x: number, y: number, extra: Partial<ClickStep> = {}): ClickStep => ({
+  id: `${n}${x}`, kind: 'click', ...at(n, x, y), button: 'left', double: false, delayMs: 150, anchor: { x, y, ...SIZE, title: n }, ...extra
+})
+const shot = (name: string) => page.screenshot({ path: join(shots, `${process.platform}-${name}.png`) })
+
+beforeAll(async () => {
+  mkdirSync(shots, { recursive: true })
+  for (const [name, t] of Object.entries(targets)) {
+    children.push(
+      spawn(electronPath as unknown as string, [...ci, resolve('test/e2e/target.cjs'), `Target ${name}`, t.log, `${t.x}`, `${t.y}`, `${SIZE.width}`, `${SIZE.height}`], { stdio: 'ignore' })
+    )
+  }
+  const packaged = process.env.APP_PATH
+  app = await _electron.launch({
+    executablePath: packaged ?? (electronPath as unknown as string),
+    args: [...ci, `--user-data-dir=${join(dir, 'app')}`, ...(packaged ? [] : [resolve('.')])]
+  })
+  page = await app.firstWindow()
+  await page.waitForSelector('.cockpit')
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ x: 320, y: 40, width: 960, height: 660 }))
+  for (const n of ['one', 'two'] as const) await waitFor(`target ${n}`, () => { try { return lines(n).includes('ready') } catch { return false } }, 20_000)
+  await sleep(1000)
+  // Shown in the log, so a failure on another system can be understood from there.
+  console.log(process.platform, JSON.stringify({ screen: backend.screen(), windows: backend.windows(), notice: (await state()).notice, hotkeys: (await state()).hotkeyErrors }))
+}, 60_000)
+
+afterAll(async () => {
+  await app?.close()
+  for (const c of children) c.kill()
+})
+
+beforeEach(async () => {
+  await idle()
+  await sleep(300)
+  for (const n of ['one', 'two'] as const) seen[n] = lines(n).length
+})
+
+describe('AutoClicker', () => {
+  it('starts without problems and shows the cockpit', async () => {
+    await shot('start')
+    expect((await state()).hotkeyErrors).toEqual({})
+    expect((await state()).notice).toBeNull()
+  })
+
+  it('clicks a list of spots, twice', async () => {
+    await save({ mode: 'sequence', repeat: { kind: 'count', count: 2 }, steps: [step('one', 50, 40, { delayMs: 400 }), step('two', 90, 70, { button: 'right', delayMs: 400 })] })
+    await page.click('.go')
+    await waitFor('running', async () => (await state()).phase === 'running')
+    await idle()
+    await sleep(200)
+    expect(fresh('one')).toEqual(['click 50,40 0', 'click 50,40 0'])
+    expect(fresh('two')).toEqual(['click 90,70 2', 'click 90,70 2'])
+  })
+
+  it('double-clicks and presses keys', async () => {
+    await save({ repeat: { kind: 'count', count: 1 }, steps: [step('one', 60, 60, { double: true }), { id: 'k', kind: 'key', combo: { key: 'KeyQ', mods: [] }, delayMs: 100 }] })
+    await page.click('.go')
+    await waitFor('key', () => fresh('one').includes('key KeyQ'))
+    expect(fresh('one')).toEqual(['click 60,60 0', 'click 60,60 0 x2', 'key KeyQ'])
+  })
+
+  it('starts and stops with the hotkeys, at the pointer', async () => {
+    await save({ mode: 'single', repeat: { kind: 'forever', count: 1 }, single: { target: 'cursor', point: null, button: 'left', double: false, intervalMs: 50 } })
+    backend.moveTo(at('one', 100, 100))
+    await sleep(300)
+    await press('F6')
+    await waitFor('clicks', () => fresh('one').length > 5)
+    await shot('running')
+    await press('F7')
+    await idle()
+    await sleep(200)
+    const count = fresh('one').length
+    await sleep(400)
+    expect(fresh('one').length).toBe(count)
+    expect(fresh('one').every((l) => l.startsWith('click 100,100 0'))).toBe(true)
+  })
+
+  it('records real clicks', async () => {
+    await save({ mode: 'sequence', steps: [] })
+    await press('F8')
+    await waitFor('recording', async () => (await state()).phase === 'recording')
+    await sleep(500)
+    await click('one', 30, 30)
+    await sleep(300)
+    await click('two', 70, 50, 'right')
+    await sleep(300)
+    await press('F8')
+    await idle()
+    const { steps } = (await state()).settings
+    expect(steps).toMatchObject([
+      { kind: 'click', ...at('one', 30, 30), button: 'left', anchor: { x: 30, y: 30 } },
+      { kind: 'click', ...at('two', 70, 50), button: 'right', anchor: { x: 70, y: 50 } }
+    ])
+  })
+
+  it('plays in every ticked window, one after another', async () => {
+    await page.click('[role=tab]:has-text("Multiple windows")')
+    await page.click('text=Refresh')
+    await page.click('.windows label:has-text("Target one")')
+    await page.click('.windows label:has-text("Target two")')
+    await waitFor('selection', async () => (await state()).selected.length === 2)
+    const { multibox } = (await state()).settings
+    await save({ mode: 'sequence', repeat: { kind: 'count', count: 1 }, steps: [step('one', 80, 90)], multibox: { ...multibox, enabled: true, delivery: 'focus' } })
+    await page.click('.go')
+    await waitFor('both windows', () => fresh('one').length > 0 && fresh('two').length > 0)
+    expect([fresh('one'), fresh('two')]).toEqual([['click 80,90 0'], ['click 80,90 0']])
+  })
+
+  it('plays in every ticked window in the background', async () => {
+    const { multibox } = (await state()).settings
+    await save({ steps: [step('one', 85, 95), { id: 'k', kind: 'key', combo: { key: 'KeyE', mods: [] }, delayMs: 100 }], multibox: { ...multibox, enabled: true, delivery: 'background' } })
+    await page.click('.go')
+    await waitFor('both windows', () => fresh('one').includes('key KeyE') && fresh('two').includes('key KeyE'))
+    expect([fresh('one'), fresh('two')]).toEqual([['click 85,95 0', 'key KeyE'], ['click 85,95 0', 'key KeyE']])
+  })
+
+  it('mirrors live clicks and keys', async () => {
+    await page.click('text=Start mirroring')
+    await waitFor('mirroring', async () => (await state()).mirroring)
+    await sleep(500)
+    await click('one', 33, 44)
+    await sleep(400)
+    await press('KeyW')
+    await waitFor('mirrored', () => fresh('two').includes('key KeyW'))
+    await shot('mirroring')
+    await press('F10')
+    await waitFor('mirroring off', async () => !(await state()).mirroring)
+    expect([fresh('one'), fresh('two')]).toEqual([['click 33,44 0', 'key KeyW'], ['click 33,44 0', 'key KeyW']])
+  })
+})

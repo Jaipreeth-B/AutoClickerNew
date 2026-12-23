@@ -82,7 +82,7 @@ export async function runPlan(
   }
 
   const pressForReal = (step: Step): Promise<void> =>
-    press(step, (down) => (step.kind === 'key' ? backend.key(step.combo, down) : backend.mouse(step.button, down)))
+    press(step, (down, second) => (step.kind === 'key' ? backend.key(step.combo, down) : backend.mouse(step.button, down, second)))
 
   const playOnScreen = async (step: Step): Promise<void> => {
     if (step.kind === 'click') {

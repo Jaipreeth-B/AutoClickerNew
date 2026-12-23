@@ -14,7 +14,8 @@ export interface Backend {
 
   /** Real input, exactly as if the user did it. */
   moveTo(p: Point): void
-  mouse(button: MouseButton, down: boolean): void
+  /** `second` marks the second press of a double-click, which macOS needs to be told. */
+  mouse(button: MouseButton, down: boolean, second?: boolean): void
   key(combo: Combo, down: boolean): void
 
   windows(): WindowInfo[]

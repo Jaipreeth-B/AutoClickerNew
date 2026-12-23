@@ -3,8 +3,15 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "types": ["node", "vite/client"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [
+      "node",
+      "vite/client"
+    ],
     "jsx": "react-jsx",
     "strict": true,
     "noUnusedLocals": true,
@@ -13,5 +20,10 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "test", "electron.vite.config.ts"]
+  "include": [
+    "src",
+    "test",
+    "electron.vite.config.ts",
+    "vitest.e2e.config.mts"
+  ]
 }
