@@ -77,6 +77,7 @@ beforeAll(async () => {
   for (const n of ['one', 'two'] as const) await waitFor(`target ${n}`, () => { try { return lines(n).includes('ready') } catch { return false } }, 20_000)
   await sleep(1000)
   // Shown in the log, so a failure on another system can be understood from there.
+  console.log('active', backend.activeWindow(), 'inactive at one, two:', backend.inactiveAt?.(at('one', 50, 40)), backend.inactiveAt?.(at('two', 90, 70)))
   console.log(process.platform, JSON.stringify({ screen: backend.screen(), windows: backend.windows(), notice: (await state()).notice, hotkeys: (await state()).hotkeyErrors }))
 }, 60_000)
 

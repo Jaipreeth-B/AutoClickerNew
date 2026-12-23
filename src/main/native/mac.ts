@@ -216,6 +216,15 @@ export function createMacBackend(): Backend {
     return event
   }
 
+  const displays = (): Rect[] => {
+    const ids = new Uint32Array(16)
+    const count = [0]
+    CGGetActiveDisplayList(16, ids, count)
+    return Array.from(ids.slice(0, count[0]), (d) => CGDisplayBounds(d) as Rect)
+  }
+  /** The Dock and others keep invisible windows over the whole screen that let clicks through. */
+  const coversDisplay = ({ rect }: Win): boolean =>
+    displays().some((d) => rect.x <= d.x && rect.y <= d.y && rect.x + rect.width >= d.x + d.width && rect.y + rect.height >= d.y + d.height)
   const frontWindow = (): Win | undefined => onScreen().find(isNormal)
   /** Being drawn in front comes first; only an active program with this window focused takes clicks. */
   const takesInput = (w: Win): boolean => {
@@ -287,10 +296,7 @@ export function createMacBackend(): Backend {
 
   return {
     screen() {
-      const displays = new Uint32Array(16)
-      const count = [0]
-      CGGetActiveDisplayList(16, displays, count)
-      const all = Array.from(displays.slice(0, count[0]), (d) => CGDisplayBounds(d) as Rect)
+      const all = displays()
       const x = Math.min(...all.map((r) => r.x))
       const y = Math.min(...all.map((r) => r.y))
       return { x, y, width: Math.max(...all.map((r) => r.x + r.width)) - x, height: Math.max(...all.map((r) => r.y + r.height)) - y }
@@ -303,7 +309,7 @@ export function createMacBackend(): Backend {
     },
     inactiveAt(p) {
       // Menus and other floating things take clicks as they are.
-      const top = onScreen().find((w) => w.alpha > 0 && contains(w.rect, p))
+      const top = onScreen().find((w) => w.alpha > 0 && contains(w.rect, p) && (w.layer === 0 || !coversDisplay(w)))
       if (!top || !isNormal(top) || top.pid === process.pid || String(top.id) === activeWindow()) return null
       return String(top.id)
     },
