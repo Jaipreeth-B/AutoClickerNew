@@ -104,8 +104,7 @@ describe('AutoClicker', () => {
     await waitFor('running', async () => (await state()).phase === 'running')
     await idle()
     await sleep(200)
-    expect(fresh('one')).toEqual(['click 50,40 0', 'click 50,40 0'])
-    expect(fresh('two')).toEqual(['click 90,70 2', 'click 90,70 2'])
+    expect([fresh('one'), fresh('two')]).toEqual([['click 50,40 0', 'click 50,40 0'], ['click 90,70 2', 'click 90,70 2']])
   })
 
   it('double-clicks and presses keys', async () => {
