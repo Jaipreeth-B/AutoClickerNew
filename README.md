@@ -114,3 +114,7 @@ npm run test:e2e
 ```
 
 GitHub builds and tests all three files on every push (`.github/workflows/build.yml`). On `main` it also puts them in a draft release, using the text in `.github/release-notes.md`. Publish it from the Releases page. For the next release, raise the version in `package.json` first.
+
+## License
+
+[MIT](LICENSE). You may use, change and share AutoClicker, also in your own products, as long as you keep the copyright notice.
