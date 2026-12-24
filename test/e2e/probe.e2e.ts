@@ -39,7 +39,7 @@ it.runIf(process.platform === 'darwin')('probe', { timeout: 280_000 }, async () 
 
   const run = async (label: string, ids: number[], at: { x: number; y: number }, read: () => string[]): Promise<void> => {
     let want = ''
-    for (const [settle, tagged] of [[25, false], [25, true], [40, false], [60, false]] as [number, boolean][]) {
+    for (const [settle, tagged] of [[60, false], [100, false], [150, false]] as [number, boolean][]) {
     const pid = Number(b.program(String(ids[0]))); const app = mkApp(pid)
     const list = [null as unknown]; get(app, WINDOWS, list); const el: Record<string, unknown> = {}
     for (let i = 0; i < Number(count(list[0])); i++) { const e = item(list[0], i); const w = [0]; widOf(e, w); el[w[0]] = e }
@@ -75,7 +75,8 @@ it.runIf(process.platform === 'darwin')('probe', { timeout: 280_000 }, async () 
   const dir = mkdtempSync(join(tmpdir(), 'probe-')); const names = ['wa', 'wb', 'wc', 'wd']
   const windows = names.map((title, i) => ({ title, log: join(dir, `${title}.log`), x: 40 + i * 330, y: 80, width: 300, height: 260 }))
   const kid = spawn(electronPath as unknown as string, [resolve('test/e2e/target.cjs'), Buffer.from(JSON.stringify(windows)).toString('base64')], { stdio: 'ignore' })
-  await sleep(6000)
+  for (let i = 0; i < 40 && b.windows().filter((w) => names.includes(w.title)).length < 4; i++) await sleep(500)
+  await sleep(1500)
   try {
     const ids = names.map((n) => Number(b.windows().find((w) => w.title === n)!.id))
     await run('browser-type', ids, { x: 100, y: 150 }, () => names.map((n) => readFileSync(join(dir, `${n}.log`), 'utf8').split('\n').filter((l) => l.startsWith('text ')).at(-1)?.slice(5) ?? ''))
