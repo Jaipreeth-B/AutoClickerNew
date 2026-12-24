@@ -4,6 +4,7 @@
   "version": "1.3.0",
   "description": "Record, queue and repeat clicks and key presses, in one window or many at once.",
   "author": "Jaipreeth-B",
+  "license": "MIT",
   "private": true,
   "main": "out/main/index.js",
   "scripts": {
