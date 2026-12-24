@@ -11,11 +11,12 @@ app.whenReady().then(() => {
     window.webContents.on('console-message', (e) => appendFileSync(log, `${e.message}\n`))
     window.loadURL(
       'data:text/html,' +
-        encodeURIComponent(`<title>${title}</title><body style="margin:0;background:#246"><script>
+        encodeURIComponent(`<title>${title}</title><body style="margin:0;background:#246"><input style="position:fixed;left:10px;top:140px;width:200px;height:26px"><script>
         const log = (s) => console.log(s)
         addEventListener('mousedown', (e) => log('click ' + e.clientX + ',' + e.clientY + ' ' + e.button + (e.detail > 1 ? ' x' + e.detail : '')))
         addEventListener('contextmenu', (e) => e.preventDefault())
         addEventListener('keydown', (e) => log('key ' + e.code))
+        document.querySelector('input').addEventListener('input', (e) => log('text ' + e.target.value))
         log('ready')
       </script>`)
     )

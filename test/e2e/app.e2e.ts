@@ -211,7 +211,9 @@ describe('AutoClicker', () => {
     await waitFor('mirroring', async () => (await state()).mirroring)
     await sleep(500)
     await click('three', 33, 44)
-    await sleep(500)
+    await sleep(700)
+    await click('three', 100, 150)
+    await sleep(700)
     for (const k of ['KeyA', 'KeyB']) {
       await press(k)
       await sleep(150)
@@ -219,11 +221,9 @@ describe('AutoClicker', () => {
     await sleep(500)
     await press('F10')
     await waitFor('mirroring off', async () => !(await state()).mirroring)
-    // Only on Linux can clicks in two windows be kept from counting as one double-click.
-    const clicks = (n: Name): string[] => (process.platform === 'linux' ? fresh(n) : fresh(n).map((l) => l.replace(/ x\d$/, '')))
     console.log('one program, mirrored:', JSON.stringify([fresh('three'), fresh('four')]))
-    const mirrored = ['click 33,44 0', 'key KeyA', 'key KeyB']
-    expect([clicks('three'), clicks('four')]).toEqual([mirrored, mirrored])
+    const mirrored = ['click 33,44 0', 'click 100,150 0', 'key KeyA', 'text a', 'key KeyB', 'text ab']
+    expect([fresh('three'), fresh('four')]).toEqual([mirrored, mirrored])
 
     const { multibox } = (await state()).settings
     for (const n of names) seen[n] = lines(n).length
@@ -233,6 +233,6 @@ describe('AutoClicker', () => {
     await idle()
     await sleep(300)
     console.log('one program, played:', JSON.stringify([fresh('three'), fresh('four')]))
-    expect([clicks('three'), clicks('four')]).toEqual([['click 85,95 0', 'key KeyE'], ['click 85,95 0', 'key KeyE']])
+    expect([fresh('three'), fresh('four')]).toEqual([['click 85,95 0', 'key KeyE'], ['click 85,95 0', 'key KeyE']])
   })
 })

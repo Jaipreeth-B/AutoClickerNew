@@ -3,6 +3,7 @@ import { contains } from '../../shared/geometry'
 import { keyById, type Mod } from '../../shared/keys'
 import type { MouseButton, Point, Rect } from '../../shared/types'
 import type { Backend } from './backend'
+import { createGiveBack } from './give-back'
 
 const BUTTON: Record<MouseButton, { number: number; down: number; up: number; drag: number }> = {
   left: { number: 0, down: 1, up: 2, drag: 6 },
@@ -27,9 +28,6 @@ const EXCLUDE_DESKTOP = 16
 const LIST_MAX_AGE_MS = 30
 /** How long the pointer may take to get where it was sent. */
 const SETTLE_MS = 100
-/** A background click can bring its window to the front late, so watch for that this long. */
-const GIVE_BACK_MS = 600
-const GIVE_BACK_CHECK_MS = 40
 
 type Ref = unknown
 interface Win {
@@ -268,31 +266,8 @@ export function createMacBackend(): Backend {
     staleBefore = performance.now()
   }
 
-  // A click brings its window to the front even when sent in the background, so the
-  // window the user was in gets the focus back once the clicks are done.
-  let userWindow: string | null = null
-  let giveBack: NodeJS.Timeout | null = null
-  const clicked = new Set<string>()
-  const beforeBackgroundClick = (id: string): void => {
-    if (giveBack) clearInterval(giveBack)
-    giveBack = null
-    // Clicking in the user's own window means that they have moved to another one.
-    if (userWindow === null || userWindow === id) userWindow = activeWindow() ?? (frontWindow() ? String(frontWindow()!.id) : null)
-    clicked.add(id)
-  }
-  const afterBackgroundClick = (): void => {
-    if (giveBack) clearInterval(giveBack)
-    const end = performance.now() + GIVE_BACK_MS
-    giveBack = setInterval(() => {
-      const front = String(frontWindow()?.id)
-      // Only take the focus from a window we clicked, never from one the user chose.
-      if (userWindow && activeWindow() !== userWindow && (front === userWindow || clicked.has(front))) activate(userWindow)
-      if (performance.now() < end) return
-      clearInterval(giveBack!)
-      giveBack = userWindow = null
-      clicked.clear()
-    }, GIVE_BACK_CHECK_MS)
-  }
+  // A click brings its window to the front even when sent in the background.
+  const giveBack = createGiveBack({ active: activeWindow, front: () => (frontWindow() ? String(frontWindow()!.id) : null), activate })
 
   return {
     screen() {
@@ -369,11 +344,11 @@ export function createMacBackend(): Backend {
       if (e.type === 'move') return aim(mouseEvent(e.button ? BUTTON[e.button].drag : MOUSE_MOVED, at, e.button ? BUTTON[e.button].number : 0, 0, flags))
       const b = BUTTON[e.button]
       if (e.type === 'down') {
-        beforeBackgroundClick(id)
+        giveBack.before(id)
         aim(mouseEvent(MOUSE_MOVED, at, 0, 0, flags))
       }
       aim(mouseEvent(e.type === 'down' ? b.down : b.up, at, b.number, e.double ? 2 : 1, flags))
-      if (e.type === 'up') afterBackgroundClick()
+      if (e.type === 'up') giveBack.after()
     },
     sendKey(id, combo, down) {
       const w = find(id)
