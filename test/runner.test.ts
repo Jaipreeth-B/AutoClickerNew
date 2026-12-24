@@ -12,6 +12,8 @@ const key: KeyStep = { id: 'k', kind: 'key', combo: { key: 'KeyA', mods: ['ctrl'
 const plan = (p: Partial<Plan>): Plan => ({
   steps: [], followCursor: false, repeat: { kind: 'count', count: 1 }, windows: null, delivery: 'background', scale: true, ...p
 })
+/** Windows and macOS only have timers fine enough when asked, so ask the way the app does. */
+const preciseTiming = process.platform === 'linux' ? null : createBackend().preciseTiming
 const input = (log: string[]): string[] => log.filter((l) => !l.startsWith('timing'))
 const run = (p: Plan, f: ReturnType<typeof fakeBackend>, signal = new AbortController().signal) => runPlan(p, f.backend, signal, () => {})
 
@@ -72,8 +74,7 @@ describe('runPlan on the screen', () => {
 
   it('keeps the average pace', async () => {
     const f = fakeBackend()
-    // Windows and macOS only have timers this fine when asked, so ask the way the app does.
-    if (process.platform !== 'linux') f.backend.preciseTiming = createBackend().preciseTiming
+    if (preciseTiming) f.backend.preciseTiming = preciseTiming
     const started = performance.now()
     await run(plan({ steps: [click(1, 1, { delayMs: 10 })], repeat: { kind: 'count', count: 40 } }), f)
     const took = performance.now() - started
@@ -83,7 +84,7 @@ describe('runPlan on the screen', () => {
 
   it('makes up for a hiccup without a burst', async () => {
     const f = fakeBackend()
-    if (process.platform !== 'linux') f.backend.preciseTiming = createBackend().preciseTiming
+    if (preciseTiming) f.backend.preciseTiming = preciseTiming
     const times: number[] = []
     f.backend.mouse = (_button, down) => {
       if (!down) return
