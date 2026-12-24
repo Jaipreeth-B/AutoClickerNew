@@ -32,6 +32,7 @@ const children: ChildProcess[] = []
 let app: ElectronApplication
 let page: Page
 const names = Object.keys(targets) as Name[]
+const netLog = join(dir, 'net.json')
 const seen: Record<Name, number> = { one: 0, two: 0, three: 0, four: 0 }
 
 const lines = (n: Name): string[] => readFileSync(targets[n].log, 'utf8').split('\n').filter(Boolean)
@@ -73,7 +74,7 @@ beforeAll(async () => {
   const packaged = process.env.APP_PATH
   app = await _electron.launch({
     executablePath: packaged ?? (electronPath as unknown as string),
-    args: [...ci, `--user-data-dir=${join(dir, 'app')}`, ...(packaged ? [] : [resolve('.')])]
+    args: [...ci, `--user-data-dir=${join(dir, 'app')}`, `--log-net-log=${netLog}`, ...(packaged ? [] : [resolve('.')])]
   })
   page = await app.firstWindow()
   await page.waitForSelector('.cockpit')
@@ -88,6 +89,9 @@ beforeAll(async () => {
 afterAll(async () => {
   await app?.close()
   for (const c of children) c.kill()
+  // The app promises that it never goes online. The log is complete once the app has closed.
+  const contacted = readFileSync(netLog, 'utf8').match(/https?:\/\/[^"/]+/g) ?? []
+  expect([...new Set(contacted)]).toEqual([])
 })
 
 beforeEach(async () => {
