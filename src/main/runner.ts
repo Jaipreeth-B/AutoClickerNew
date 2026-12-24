@@ -1,6 +1,7 @@
 import { placeInWindow } from '../shared/geometry'
 import type { ClickStep, Repeat, Settings, Step } from '../shared/types'
 import type { Backend } from './native/backend'
+import { clickTurns } from './turns'
 
 export interface Plan {
   steps: Step[]
@@ -131,16 +132,21 @@ export async function runPlan(
     if (step.kind === 'click' && !from) return
 
     if (plan.delivery === 'background') {
-      const places = targets.map((id) => {
-        const rect = backend.clientRect(id)
-        return { id, at: from && rect ? placeInWindow(from, rect, plan.scale) : { x: 0, y: 0 } }
-      })
-      await press(step, (down, second) => {
-        for (const { id, at } of places) {
-          if (step.kind === 'key') backend.sendKey(id, step.combo, down)
-          else backend.sendMouse(id, { type: down ? 'down' : 'up', ...at, button: step.button, double: second })
-        }
-      })
+      if (step.kind === 'key') {
+        return press(step, (down) => {
+          for (const id of targets) backend.sendKey(id, step.combo, down)
+        })
+      }
+      for (const turn of clickTurns(backend, targets)) {
+        if (signal.aborted) return
+        const places = turn.map((id) => {
+          const rect = backend.clientRect(id)
+          return { id, at: from && rect ? placeInWindow(from, rect, plan.scale) : { x: 0, y: 0 } }
+        })
+        await press(step, (down, second) => {
+          for (const { id, at } of places) backend.sendMouse(id, { type: down ? 'down' : 'up', ...at, button: step.button, double: second })
+        })
+      }
       return
     }
 

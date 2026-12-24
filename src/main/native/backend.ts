@@ -30,6 +30,8 @@ export interface Backend {
   /** Content area in screen pixels, or null if the window is gone. */
   clientRect(id: string): Rect | null
   title(id: string): string
+  /** Which running program a window belongs to. Two windows of one browser share theirs. */
+  program(id: string): string
   activate(id: string): void
 
   /** Input delivered to one window without focusing it. Positions are relative to its content area. */

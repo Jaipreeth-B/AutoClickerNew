@@ -70,6 +70,17 @@ describe('Mirror', () => {
     expect(log).toEqual(['b: left down 20,40', 'b: left move 60,40', 'b: left up 60,40', 'b: wheel 20,20'])
   })
 
+  it('clicks windows of one program in turn, after the button is up', async () => {
+    const { mirror, log, state, options } = setup()
+    options.windows = ['a', 'b', 'other']
+    state.programs = { a: 'browser', b: 'browser' }
+    mirror.handle(mouse('mousedown', 10, 20))
+    expect(log).toEqual(['other: left down 10,20'])
+    mirror.handle(mouse('mouseup', 10, 20))
+    await new Promise((r) => setTimeout(r, 60))
+    expect(log).toEqual(['other: left down 10,20', 'other: left up 10,20', 'b: left down 20,40', 'b: left up 20,40'])
+  })
+
   it('copies nothing while a macro runs, and respects the switches', () => {
     const { mirror, log, state, options } = setup()
     state.active = 'a'

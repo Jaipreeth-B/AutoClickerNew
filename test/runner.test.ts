@@ -99,6 +99,13 @@ describe('runPlan in several windows', () => {
     ])
   })
 
+  it('clicks windows of one program in turn', async () => {
+    const f = fakeBackend(windows())
+    f.state.programs = { a: 'browser', b: 'browser' }
+    await run(plan({ steps: [click(10, 20, { anchor })], windows: ['a', 'b'] }), f)
+    expect(input(f.log)).toEqual(['a: left down 10,20', 'a: left up 10,20', 'b: left down 10,20', 'b: left up 10,20'])
+  })
+
   it('scales positions to the window size only when asked', async () => {
     const f = fakeBackend(windows())
     await run(plan({ steps: [click(10, 20, { anchor })], windows: ['big'] }), f)

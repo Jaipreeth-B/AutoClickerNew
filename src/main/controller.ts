@@ -141,8 +141,8 @@ export class Controller {
   private reportRun({ reason, skippedOwn }: RunResult): void {
     if (reason === 'windows-closed') this.notify('error', 'Stopped because every ticked window was closed.')
     else if (skippedOwn > 0)
-      this.notify('info', `Skipped ${skippedOwn} click(s) because AutoClicker's own window was in the way. Move or minimize it next time.`)
-    else if (reason === 'finished') this.notify('info', `Finished. ${this.state.progress.actions} action(s) done.`)
+      this.notify('info', `Skipped ${skippedOwn} ${skippedOwn === 1 ? 'click' : 'clicks'} because AutoClicker's own window was in the way. Move or minimize it next time.`)
+    else if (reason === 'finished') this.notify('info', `Finished. ${this.state.progress.actions} ${this.state.progress.actions === 1 ? 'action' : 'actions'} done.`)
   }
 
   stop(): void {
@@ -217,7 +217,7 @@ export class Controller {
         hasShadow: false,
         skipTaskbar: true,
         enableLargerThanScreen: true,
-        webPreferences: { preload: join(__dirname, '../preload/index.js') }
+        webPreferences: { preload: join(__dirname, '../preload/index.js'), spellcheck: false }
       })
       overlay.setAlwaysOnTop(true, 'screen-saver')
       overlay.webContents.on('did-finish-load', () => {
@@ -282,7 +282,7 @@ export class Controller {
       this.stopRecording = null
       unlisten()
       this.state.phase = 'idle'
-      this.notify('info', recorder.steps.length ? `Recorded ${recorder.steps.length} step(s).` : 'Nothing was recorded.')
+      this.notify('info', recorder.steps.length ? `Recorded ${recorder.steps.length} ${recorder.steps.length === 1 ? 'step' : 'steps'}.` : 'Nothing was recorded.')
     }
     this.broadcast()
   }

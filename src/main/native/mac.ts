@@ -346,6 +346,7 @@ export function createMacBackend(): Backend {
       const w = find(id)
       return w ? accessibleTitles(w.pid).get(w.id) || w.title || w.app : ''
     },
+    program: (id) => String(find(id)?.pid ?? id),
     activate,
 
     sendMouse(id, e) {

@@ -70,10 +70,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: AutoClicker-*
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" AutoClicker-* --repo "$GITHUB_REPOSITORY" --title "AutoClicker ${GITHUB_REF_NAME#v}" --generate-notes
+      # A draft is only visible to the owner, who publishes it on the Releases page.
+      - run: gh release create "$GITHUB_REF_NAME" AutoClicker-* docs/AutoClicker-Demo.mp4 --draft --verify-tag --title "AutoClicker ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md
         env:
           GH_TOKEN: ${{ github.token }}

@@ -7,7 +7,7 @@ const get = (id: string): HTMLElement => document.getElementById(id)!
 
 overlay.onMode((mode) => {
   get('hint').textContent =
-    mode === 'single' ? 'Click the spot you want. Press Esc to cancel.' : 'Click each spot in order. Press Esc or right-click when done.'
+    mode === 'single' ? 'Click the spot you want. Press Esc to cancel.' : 'Click each spot in order. When you are done, press Enter to confirm and exit.'
 })
 overlay.onPins((pins) => {
   get('pins').replaceChildren(

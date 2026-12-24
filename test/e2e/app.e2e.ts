@@ -22,13 +22,17 @@ const ci = process.platform === 'linux' ? ['--no-sandbox'] : []
 const SIZE = { width: 240, height: 180 }
 const targets = {
   one: { log: join(dir, 'one.log'), x: 40, y: 60 },
-  two: { log: join(dir, 'two.log'), x: 40, y: 320 }
+  two: { log: join(dir, 'two.log'), x: 40, y: 320 },
+  // These two belong to one program, like two windows of a browser.
+  three: { log: join(dir, 'three.log'), x: 40, y: 560 },
+  four: { log: join(dir, 'four.log'), x: 320, y: 720 }
 }
 type Name = keyof typeof targets
 const children: ChildProcess[] = []
 let app: ElectronApplication
 let page: Page
-const seen: Record<Name, number> = { one: 0, two: 0 }
+const names = Object.keys(targets) as Name[]
+const seen: Record<Name, number> = { one: 0, two: 0, three: 0, four: 0 }
 
 const lines = (n: Name): string[] => readFileSync(targets[n].log, 'utf8').split('\n').filter(Boolean)
 const fresh = (n: Name): string[] => lines(n).slice(seen[n])
@@ -37,7 +41,7 @@ const save = (patch: Partial<Settings>): Promise<void> => page.evaluate((p) => (
 const at = (n: Name, x: number, y: number): { x: number; y: number } => ({ x: targets[n].x + x, y: targets[n].y + y })
 const waitFor = async (what: string, check: () => boolean | Promise<boolean>, ms = 8000): Promise<void> => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await check()) return
-  throw new Error(`Timed out: ${what}. one=${JSON.stringify(fresh('one'))} two=${JSON.stringify(fresh('two'))} ${JSON.stringify((await state()).notice)}`)
+  throw new Error(`Timed out: ${what}. ${JSON.stringify(names.map(fresh))} ${JSON.stringify((await state()).notice)}`)
 }
 const idle = (): Promise<void> => waitFor('idle', async () => (await state()).phase === 'idle')
 const click = async (n: Name, x: number, y: number, button: 'left' | 'right' = 'left'): Promise<void> => {
@@ -61,10 +65,10 @@ const shot = (name: string) => page.screenshot({ path: join(shots, `${process.pl
 
 beforeAll(async () => {
   mkdirSync(shots, { recursive: true })
-  for (const [name, t] of Object.entries(targets)) {
-    children.push(
-      spawn(electronPath as unknown as string, [...ci, resolve('test/e2e/target.cjs'), `Target ${name}`, t.log, `${t.x}`, `${t.y}`, `${SIZE.width}`, `${SIZE.height}`], { stdio: 'ignore' })
-    )
+  for (const program of [['one'], ['two'], ['three', 'four']] as Name[][]) {
+    const windows = program.map((n) => ({ title: `Target ${n}`, ...targets[n], ...SIZE }))
+    const setup = Buffer.from(JSON.stringify(windows)).toString('base64')
+    children.push(spawn(electronPath as unknown as string, [...ci, resolve('test/e2e/target.cjs'), setup], { stdio: 'ignore' }))
   }
   const packaged = process.env.APP_PATH
   app = await _electron.launch({
@@ -74,7 +78,7 @@ beforeAll(async () => {
   page = await app.firstWindow()
   await page.waitForSelector('.cockpit')
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ x: 320, y: 40, width: 960, height: 660 }))
-  for (const n of ['one', 'two'] as const) await waitFor(`target ${n}`, () => { try { return lines(n).includes('ready') } catch { return false } }, 20_000)
+  for (const n of names) await waitFor(`target ${n}`, () => { try { return lines(n).includes('ready') } catch { return false } }, 20_000)
   await sleep(1000)
   // Shown in the log, so a failure on another system can be understood from there.
   console.log('active', backend.activeWindow(), 'inactive at one, two:', backend.inactiveAt?.(at('one', 50, 40)), backend.inactiveAt?.(at('two', 90, 70)))
@@ -89,7 +93,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await idle()
   await sleep(300)
-  for (const n of ['one', 'two'] as const) seen[n] = lines(n).length
+  for (const n of names) seen[n] = lines(n).length
 })
 
 describe('AutoClicker', () => {
@@ -197,5 +201,38 @@ describe('AutoClicker', () => {
     await press('F10')
     await waitFor('mirroring off', async () => !(await state()).mirroring)
     expect([fresh('one'), fresh('two')]).toEqual([['click 33,44 0', 'key KeyW'], ['click 33,44 0', 'key KeyW']])
+  })
+  it('works between two windows of one program', async () => {
+    const ids = (await state()).windows.filter((w) => /Target (three|four)/.test(w.title)).map((w) => w.id)
+    for (const id of [...(await state()).selected, ...ids]) await page.evaluate((x) => (window as unknown as { api: Api }).api.toggleWindow(x), id)
+    await waitFor('selection', async () => (await state()).selected.join() === ids.join())
+
+    await page.click('text=Start mirroring')
+    await waitFor('mirroring', async () => (await state()).mirroring)
+    await sleep(500)
+    await click('three', 33, 44)
+    await sleep(500)
+    for (const k of ['KeyA', 'KeyB']) {
+      await press(k)
+      await sleep(150)
+    }
+    await sleep(500)
+    await press('F10')
+    await waitFor('mirroring off', async () => !(await state()).mirroring)
+    // Only on Linux can clicks in two windows be kept from counting as one double-click.
+    const clicks = (n: Name): string[] => (process.platform === 'linux' ? fresh(n) : fresh(n).map((l) => l.replace(/ x\d$/, '')))
+    console.log('one program, mirrored:', JSON.stringify([fresh('three'), fresh('four')]))
+    const mirrored = ['click 33,44 0', 'key KeyA', 'key KeyB']
+    expect([clicks('three'), clicks('four')]).toEqual([mirrored, mirrored])
+
+    const { multibox } = (await state()).settings
+    for (const n of names) seen[n] = lines(n).length
+    await save({ mode: 'sequence', repeat: { kind: 'count', count: 1 }, steps: [step('three', 85, 95), { id: 'k', kind: 'key', combo: { key: 'KeyE', mods: [] }, delayMs: 100 }], multibox: { ...multibox, enabled: true, delivery: 'background' } })
+    await page.click('.go')
+    await waitFor('running', async () => (await state()).phase === 'running')
+    await idle()
+    await sleep(300)
+    console.log('one program, played:', JSON.stringify([fresh('three'), fresh('four')]))
+    expect([clicks('three'), clicks('four')]).toEqual([['click 85,95 0', 'key KeyE'], ['click 85,95 0', 'key KeyE']])
   })
 })

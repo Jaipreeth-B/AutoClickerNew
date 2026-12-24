@@ -254,6 +254,7 @@ export function createWindowsBackend(): Backend {
     },
     clientRect: (id) => clientRect(Number(id)),
     title: (id) => title(Number(id)),
+    program: (id) => String(ownerOf(Number(id)).pid),
     activate(id) {
       const hwnd = Number(id)
       if (IsIconic(hwnd)) ShowWindow(hwnd, 9)

@@ -8,6 +8,9 @@ const BUTTON: Record<MouseButton, number> = { left: 1, middle: 2, right: 3 }
 const EVENT = { KeyPress: 2, KeyRelease: 3, ButtonPress: 4, ButtonRelease: 5, MotionNotify: 6, FocusIn: 9, ClientMessage: 33 }
 /** Event mask an X client selects to receive each event type. */
 const MASK: Record<number, number> = { 2: 1, 3: 2, 4: 4, 5: 8, 6: 64 }
+const NUM_LOCK = 0x10
+/** Longer than any program waits for the second half of a double-click. */
+const DOUBLE_CLICK_MS = 600
 const MOD_STATE: Record<Mod, number> = { shift: 1, ctrl: 4, alt: 8 }
 
 export function createX11Backend(): Backend {
@@ -143,6 +146,19 @@ export function createX11Backend(): Backend {
     e.writeInt32LE(3, 44)
     XSendEvent(display, top, false, 1 << 21, e)
   }
+  /**
+   * Browsers count clicks across all their windows, so clicking two of them quickly would read as a
+   * double-click. Clicks only count together if their lock keys match, so this flips Num Lock in the
+   * events, never the real key, each time the window changes.
+   */
+  let lastPress = { top: 0, time: -Infinity, lock: 0 }
+  const lockFor = (top: number): number => {
+    const now = performance.now()
+    const before = now - lastPress.time > DOUBLE_CLICK_MS ? pointerState() & NUM_LOCK : lastPress.lock
+    const lock = top === lastPress.top && now - lastPress.time <= DOUBLE_CLICK_MS ? lastPress.lock : before ^ NUM_LOCK
+    lastPress = { top, time: now, lock }
+    return lock
+  }
   const stateOf = (mods: Mod[] = []): number => mods.reduce((s, m) => s | MOD_STATE[m], 0)
   const keycode = (sym: number): number => XKeysymToKeycode(display, sym) as number
 
@@ -151,6 +167,12 @@ export function createX11Backend(): Backend {
   const typingPlace = (top: number): Point => {
     const r = clientRect(top)
     return lastClicked.get(top) ?? { x: (r?.width ?? 2) >> 1, y: (r?.height ?? 2) >> 1 }
+  }
+
+  const pointerState = (): number => {
+    const [r, c, x, y, wx, wy, mask] = [[0], [0], [0], [0], [0], [0], [0]]
+    XQueryPointer(display, root, r, c, x, y, wx, wy, mask)
+    return mask[0]
   }
 
   return {
@@ -203,6 +225,7 @@ export function createX11Backend(): Backend {
     },
     clientRect: (id) => clientRect(Number(id)),
     title: (id) => title(Number(id)),
+    program: (id) => String(numbers(Number(id), '_NET_WM_PID')[0] ?? id),
     activate(id) {
       const e = Buffer.alloc(192)
       e.writeInt32LE(EVENT.ClientMessage, 0)
@@ -223,10 +246,10 @@ export function createX11Backend(): Backend {
           pretendFocus(top)
           lastClicked.set(top, { x: e.x, y: e.y })
           send(EVENT.MotionNotify, top, e, state, 0)
-          send(EVENT.ButtonPress, top, e, state, BUTTON[e.button])
+          send(EVENT.ButtonPress, top, e, state | lockFor(top), BUTTON[e.button])
           return
         case 'up':
-          send(EVENT.ButtonRelease, top, e, state | (0x80 << BUTTON[e.button]), BUTTON[e.button])
+          send(EVENT.ButtonRelease, top, e, state | lastPress.lock | (0x80 << BUTTON[e.button]), BUTTON[e.button])
           return
         case 'move':
           send(EVENT.MotionNotify, top, e, state | (e.button ? 0x80 << BUTTON[e.button] : 0), 0)
