@@ -26,6 +26,7 @@ const ON_SCREEN_ONLY = 1
 const EXCLUDE_DESKTOP = 16
 /** The window list is slow to fetch, and is asked for before every click. */
 const LIST_MAX_AGE_MS = 30
+const ACTIVE_MAX_AGE_MS = 250
 /** How long the pointer may take to get where it was sent. */
 const SETTLE_MS = 100
 
@@ -244,13 +245,18 @@ export function createMacBackend(): Backend {
     CFRelease(app)
     return ready
   }
-  let checked: { list: Win[]; id: string | null } | null = null
+  let checked: { list: Win[]; id: string | null; until: number } | null = null
   /** The window that takes input, or null while the system is still switching. */
   const activeWindow = (): string | null => {
     const list = onScreen()
     if (checked?.list !== list) {
       const front = frontWindow()
-      checked = { list, id: front && takesInput(front) ? String(front.id) : null }
+      const id = front ? String(front.id) : null
+      const now = performance.now()
+      // Asking a program takes time that fast clicking does not have. While the same window
+      // stays in front, a "yes" holds for a moment; a "no" is always asked again.
+      if (checked && id !== null && id === checked.id && now < checked.until) checked.list = list
+      else checked = { list, id: front && takesInput(front) ? id : null, until: now + ACTIVE_MAX_AGE_MS }
     }
     return checked.id
   }
@@ -264,6 +270,7 @@ export function createMacBackend(): Backend {
       AXUIElementSetAttributeValue(app, str('AXFrontmost'), CFBooleanTrue)
     })
     staleBefore = performance.now()
+    checked = null
   }
 
   // A click brings its window to the front even when sent in the background.
