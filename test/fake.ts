@@ -9,7 +9,7 @@ export const OWN = 'own'
 export function fakeBackend(windows: Record<string, Rect> = {}) {
   const log: string[] = []
   const name = (c: Combo): string => [...c.mods, c.key].join('+')
-  const state = { cursor: { x: 0, y: 0 }, active: null as string | null, refuseFocus: new Set<string>() }
+  const state = { cursor: { x: 0, y: 0 }, active: null as string | null, refuseFocus: new Set<string>(), programs: {} as Record<string, string> }
   const backend: Backend = {
     screen: () => ({ x: 0, y: 0, width: 1000, height: 1000 }),
     cursor: () => ({ ...state.cursor }),
@@ -24,6 +24,7 @@ export function fakeBackend(windows: Record<string, Rect> = {}) {
     activeWindow: () => state.active,
     clientRect: (id) => windows[id] ?? null,
     title: (id) => `Title ${id}`,
+    program: (id) => state.programs[id] ?? id,
     activate: (id) => void (state.refuseFocus.has(id) || (state.active = id)),
     sendMouse: (id, e) => void log.push(`${id}: ${'button' in e && e.button ? `${e.button} ` : ''}${e.type} ${e.x},${e.y}`),
     sendKey: (id, c, down) => void log.push(`${id}: key ${name(c)} ${down ? 'down' : 'up'}`),

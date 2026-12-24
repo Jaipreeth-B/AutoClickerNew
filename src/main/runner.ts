@@ -1,6 +1,7 @@
 import { placeInWindow } from '../shared/geometry'
 import type { ClickStep, Repeat, Settings, Step } from '../shared/types'
 import type { Backend } from './native/backend'
+import { clickTurns, wouldMixUp } from './turns'
 
 export interface Plan {
   steps: Step[]
@@ -60,6 +61,11 @@ const FOCUS_CHECK_MS = 15
 /** Being in front is not yet being ready for input. */
 const FOCUS_SETTLE_MS = 40
 const MAX_HOLD_MS = 20
+/** Waits shorter than this are about keeping a pace; longer ones are never cut short to catch up. */
+const FAST_MS = 100
+/** Below this there is no pace to keep, just clicking as fast as it goes. */
+const FASTEST_PACE_MS = 5
+const CATCH_UP_MS = 200
 
 /** Resolves to false if the window did not come to the front. */
 export async function bringToFront(backend: Backend, id: string, signal: AbortSignal): Promise<boolean> {
@@ -130,17 +136,22 @@ export async function runPlan(
     const from = step.kind === 'click' ? anchorFor(step, targets) : null
     if (step.kind === 'click' && !from) return
 
-    if (plan.delivery === 'background') {
-      const places = targets.map((id) => {
-        const rect = backend.clientRect(id)
-        return { id, at: from && rect ? placeInWindow(from, rect, plan.scale) : { x: 0, y: 0 } }
-      })
-      await press(step, (down, second) => {
-        for (const { id, at } of places) {
-          if (step.kind === 'key') backend.sendKey(id, step.combo, down)
-          else backend.sendMouse(id, { type: down ? 'down' : 'up', ...at, button: step.button, double: second })
-        }
-      })
+    if (plan.delivery === 'background' && !wouldMixUp(backend, targets)) {
+      if (step.kind === 'key') {
+        return press(step, (down) => {
+          for (const id of targets) backend.sendKey(id, step.combo, down)
+        })
+      }
+      for (const turn of clickTurns(backend, targets)) {
+        if (signal.aborted) return
+        const places = turn.map((id) => {
+          const rect = backend.clientRect(id)
+          return { id, at: from && rect ? placeInWindow(from, rect, plan.scale) : { x: 0, y: 0 } }
+        })
+        await press(step, (down, second) => {
+          for (const { id, at } of places) backend.sendMouse(id, { type: down ? 'down' : 'up', ...at, button: step.button, double: second })
+        })
+      }
       return
     }
 
@@ -173,9 +184,11 @@ export async function runPlan(
           await playOnScreen(step)
         }
         onProgress({ loop, step: i, actions })
-        // Schedule from the previous deadline so timer error does not add up; never try to catch up in a burst.
-        next = Math.max(next + step.delayMs, performance.now())
-        await sleep(next - performance.now(), signal)
+        // Schedule from the previous deadline so timer error does not add up. Fast clicking may also make up
+        // for a short hiccup, but only by waiting up to half as long, never in a burst.
+        const fast = step.delayMs >= FASTEST_PACE_MS && step.delayMs < FAST_MS
+        next = Math.max(next + step.delayMs, performance.now() - (fast ? CATCH_UP_MS : 0))
+        await sleep(Math.max(next - performance.now(), fast ? step.delayMs / 2 : 0), signal)
       }
     }
     return done(signal.aborted ? 'stopped' : 'finished')

@@ -2,6 +2,19 @@
 
 A desktop auto clicker that anyone can use. Click one spot or a whole list of spots in order, repeat it as often as you like, and do the same thing in several windows at once.
 
+![The AutoClicker window while it is clicking](docs/cockpit.png)
+
+**[Download it](https://github.com/Jaipreeth-B/AutoClickerNew/releases/latest)** or **[watch the demo](docs/AutoClicker-Demo.mp4)**.
+
+## What makes it different
+
+- **Works in several windows at once.** Mirror your typing and clicking live from one window to the others, or play your saved clicks in all of them.
+- **Fits each window.** Positions adjust when the windows are different sizes.
+- **Share macros safely.** A macro becomes an encrypted code or file. Whoever gets it sees every step before adding it, and nothing starts by itself.
+- **One app for Windows, Mac and Linux.** Macros work across all three, and Ctrl shortcuts become Cmd on a Mac.
+- **Always says what it will do.** One plain sentence by the Start button, plus a live speed gauge while it runs.
+- **Private and free.** No ads, no account, and it never goes online.
+
 ## Get it
 
 Each system has its own file. There is nothing else to install.
@@ -19,7 +32,7 @@ Each system has its own file. There is nothing else to install.
 **Several spots in order.** Build a list in any of these ways, then press Start:
 
 - *Record my clicks*: click as you normally would. Your timing is kept.
-- *Pick on screen*: the screen dims, and each click adds a numbered spot.
+- *Pick on screen*: the screen dims, and each click adds a numbered spot. When you are done, press **Enter** to confirm your clicks and leave the selection mode.
 - *Use pointer position*: saves where your pointer is.
 - *Add a key press*: adds a key, such as `Ctrl + V`, to the list.
 
@@ -62,6 +75,7 @@ Open the *Multiple windows* tab and tick the windows you want to control.
 - **A window ignores the clicks.** Some programs only accept real input. Use *One after another*. Live mirroring always works in the background, so it cannot control those programs.
 - **The program runs as administrator.** Windows blocks input from normal programs, so run AutoClicker as administrator too.
 - **Shortcuts in mirrored windows.** Typing, capital letters and Ctrl + letter are passed on. Alt and Windows key combinations are not, so switching windows stays safe.
+- **Mirroring on a Mac.** A Mac can only mirror live between different programs, such as Chrome and Safari, not between windows of one program. Playing saved clicks works in both.
 - **Mac background clicks** bring the clicked window to the front for a moment. Your own window gets the focus back right after.
 - **Minimized windows** cannot receive clicks. Restore them first.
 
@@ -99,4 +113,4 @@ This one opens the app and really moves your mouse, so leave the computer alone 
 npm run test:e2e
 ```
 
-GitHub builds and tests all three files on every push (`.github/workflows/build.yml`). Pushing a tag such as `v1.3.0` also publishes them as a release.
+GitHub builds and tests all three files on every push (`.github/workflows/build.yml`). On `main` it also puts them in a draft release, using the text in `.github/release-notes.md`. Publish it from the Releases page. For the next release, raise the version in `package.json` first.

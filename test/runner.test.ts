@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createWindowsBackend } from '../src/main/native/windows'
+import { createBackend } from '../src/main/native'
 import { buildPlan, runPlan, type Plan } from '../src/main/runner'
 import { defaultSettings } from '../src/shared/settings'
 import type { ClickStep, KeyStep } from '../src/shared/types'
@@ -12,6 +12,8 @@ const key: KeyStep = { id: 'k', kind: 'key', combo: { key: 'KeyA', mods: ['ctrl'
 const plan = (p: Partial<Plan>): Plan => ({
   steps: [], followCursor: false, repeat: { kind: 'count', count: 1 }, windows: null, delivery: 'background', scale: true, ...p
 })
+/** Windows and macOS only have timers fine enough when asked, so ask the way the app does. */
+const preciseTiming = process.platform === 'linux' ? null : createBackend().preciseTiming
 const input = (log: string[]): string[] => log.filter((l) => !l.startsWith('timing'))
 const run = (p: Plan, f: ReturnType<typeof fakeBackend>, signal = new AbortController().signal) => runPlan(p, f.backend, signal, () => {})
 
@@ -72,13 +74,28 @@ describe('runPlan on the screen', () => {
 
   it('keeps the average pace', async () => {
     const f = fakeBackend()
-    // Windows only has timers this fine when asked, so ask the way the app does.
-    if (process.platform === 'win32') f.backend.preciseTiming = createWindowsBackend().preciseTiming
+    if (preciseTiming) f.backend.preciseTiming = preciseTiming
     const started = performance.now()
     await run(plan({ steps: [click(1, 1, { delayMs: 10 })], repeat: { kind: 'count', count: 40 } }), f)
     const took = performance.now() - started
     expect(took).toBeGreaterThan(380)
     expect(took).toBeLessThan(520)
+  })
+
+  it('makes up for a hiccup without a burst', async () => {
+    const f = fakeBackend()
+    if (preciseTiming) f.backend.preciseTiming = preciseTiming
+    const times: number[] = []
+    f.backend.mouse = (_button, down) => {
+      if (!down) return
+      times.push(performance.now())
+      // The computer is busy for a moment.
+      if (times.length === 5) while (performance.now() - times[4] < 80);
+    }
+    await run(plan({ steps: [click(1, 1, { delayMs: 20 })], repeat: { kind: 'count', count: 50 } }), f)
+    expect(times.at(-1)! - times[0]).toBeLessThan(49 * 20 + 40)
+    const gaps = times.slice(1).map((t, i) => t - times[i])
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(9)
   })
 })
 
@@ -97,6 +114,21 @@ describe('runPlan in several windows', () => {
       'a: left down 10,20', 'b: left down 10,20', 'a: left up 10,20', 'b: left up 10,20',
       'a: key ctrl+KeyA down', 'b: key ctrl+KeyA down', 'a: key ctrl+KeyA up', 'b: key ctrl+KeyA up'
     ])
+  })
+
+  it('clicks windows of one program in turn', async () => {
+    const f = fakeBackend(windows())
+    f.state.programs = { a: 'browser', b: 'browser' }
+    await run(plan({ steps: [click(10, 20, { anchor })], windows: ['a', 'b'] }), f)
+    expect(input(f.log)).toEqual(['a: left down 10,20', 'a: left up 10,20', 'b: left down 10,20', 'b: left up 10,20'])
+  })
+
+  it('uses real input where background input could reach the wrong window', async () => {
+    const f = fakeBackend(windows())
+    f.state.programs = { a: 'browser', b: 'browser' }
+    Object.assign(f.backend, { oneWindowPerProgram: true })
+    await run(plan({ steps: [click(10, 20, { anchor })], windows: ['a', 'b'] }), f)
+    expect(input(f.log)).toEqual(['left down 10,20', 'left up 10,20', 'left down 210,20', 'left up 210,20'])
   })
 
   it('scales positions to the window size only when asked', async () => {

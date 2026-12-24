@@ -170,7 +170,7 @@ function Sequence({ state, save }: TabProps): ReactNode {
       {steps.length === 0 ? (
         <div className="empty">
           <strong>Nothing here yet</strong>
-          <p>Press Record and click the way you normally would, or pick each spot on the screen. They play from top to bottom.</p>
+          <p>Press Record and click the way you normally would. Or choose Pick on screen, click each spot, and press Enter when you are done.</p>
         </div>
       ) : (
         <>

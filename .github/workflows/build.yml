@@ -1,6 +1,8 @@
 name: Build and test
 
-on: push
+on:
+  push:
+    branches: ['**']
 
 permissions:
   contents: read
@@ -64,16 +66,28 @@ jobs:
 
   release:
     name: Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/main'
     needs: app
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: AutoClicker-*
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" AutoClicker-* --repo "$GITHUB_REPOSITORY" --title "AutoClicker ${GITHUB_REF_NAME#v}" --generate-notes
+      # Only the owner can see a draft. Publishing it on the Releases page also creates the version's tag.
+      - name: Make a draft release, unless this version is already out
+        run: |
+          TAG="v$(node -p "require('./package.json').version")"
+          find_releases() { gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\" and .draft == $1) | .id"; }
+          if [ -n "$(find_releases false)" ]; then
+            echo "$TAG is already published. Raise the version in package.json to make a new release."
+            exit 0
+          fi
+          for ID in $(find_releases true); do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$ID"; done
+          gh release create "$TAG" AutoClicker-* docs/AutoClicker-Demo.mp4 --draft --target "$GITHUB_SHA" \
+            --title "AutoClicker ${TAG#v}" --notes-file .github/release-notes.md
         env:
           GH_TOKEN: ${{ github.token }}

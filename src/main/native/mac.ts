@@ -3,6 +3,7 @@ import { contains } from '../../shared/geometry'
 import { keyById, type Mod } from '../../shared/keys'
 import type { MouseButton, Point, Rect } from '../../shared/types'
 import type { Backend } from './backend'
+import { createGiveBack } from './give-back'
 
 const BUTTON: Record<MouseButton, { number: number; down: number; up: number; drag: number }> = {
   left: { number: 0, down: 1, up: 2, drag: 6 },
@@ -25,11 +26,12 @@ const ON_SCREEN_ONLY = 1
 const EXCLUDE_DESKTOP = 16
 /** The window list is slow to fetch, and is asked for before every click. */
 const LIST_MAX_AGE_MS = 30
+const ACTIVE_MAX_AGE_MS = 250
 /** How long the pointer may take to get where it was sent. */
 const SETTLE_MS = 100
-/** A background click can bring its window to the front late, so watch for that this long. */
-const GIVE_BACK_MS = 600
-const GIVE_BACK_CHECK_MS = 40
+
+/** NSActivityUserInitiatedAllowingIdleSystemSleep and NSActivityLatencyCritical. */
+const TIME_CRITICAL = 0xff00efffffn
 
 type Ref = unknown
 interface Win {
@@ -87,6 +89,14 @@ export function createMacBackend(): Backend {
   const AXUIElementPerformAction = services.func('int32 AXUIElementPerformAction(void *element, void *name)')
   // Not in Apple's headers, but the only link between the two ways macOS names a window.
   const AXUIElementGetWindow = services.func('int32 _AXUIElementGetWindow(void *element, _Out_ uint32 *id)')
+
+  const objc = koffi.load('/usr/lib/libobjc.A.dylib')
+  const selector = objc.func('void *sel_registerName(const char *name)')
+  const processInfo = objc.func('void *objc_getClass(const char *name)')('NSProcessInfo') as Ref
+  // One C function that has to be declared once for each way it is called.
+  const send = objc.func('void *objc_msgSend(void *target, void *selector)')
+  const beginActivity = objc.func('void *objc_msgSend(void *target, void *selector, uint64 options, void *reason)')
+  const endActivity = objc.func('void objc_msgSend(void *target, void *selector, void *activity)')
 
   const strings = new Map<string, Ref>()
   const str = (text: string): Ref => {
@@ -246,13 +256,18 @@ export function createMacBackend(): Backend {
     CFRelease(app)
     return ready
   }
-  let checked: { list: Win[]; id: string | null } | null = null
+  let checked: { list: Win[]; id: string | null; until: number } | null = null
   /** The window that takes input, or null while the system is still switching. */
   const activeWindow = (): string | null => {
     const list = onScreen()
     if (checked?.list !== list) {
       const front = frontWindow()
-      checked = { list, id: front && takesInput(front) ? String(front.id) : null }
+      const id = front ? String(front.id) : null
+      const now = performance.now()
+      // Asking a program takes time that fast clicking does not have. While the same window
+      // stays in front, a "yes" holds for a moment; a "no" is always asked again.
+      if (checked && id !== null && id === checked.id && now < checked.until) checked.list = list
+      else checked = { list, id: front && takesInput(front) ? id : null, until: now + ACTIVE_MAX_AGE_MS }
     }
     return checked.id
   }
@@ -266,35 +281,16 @@ export function createMacBackend(): Backend {
       AXUIElementSetAttributeValue(app, str('AXFrontmost'), CFBooleanTrue)
     })
     staleBefore = performance.now()
+    checked = null
   }
 
-  // A click brings its window to the front even when sent in the background, so the
-  // window the user was in gets the focus back once the clicks are done.
-  let userWindow: string | null = null
-  let giveBack: NodeJS.Timeout | null = null
-  const clicked = new Set<string>()
-  const beforeBackgroundClick = (id: string): void => {
-    if (giveBack) clearInterval(giveBack)
-    giveBack = null
-    // Clicking in the user's own window means that they have moved to another one.
-    if (userWindow === null || userWindow === id) userWindow = activeWindow() ?? (frontWindow() ? String(frontWindow()!.id) : null)
-    clicked.add(id)
-  }
-  const afterBackgroundClick = (): void => {
-    if (giveBack) clearInterval(giveBack)
-    const end = performance.now() + GIVE_BACK_MS
-    giveBack = setInterval(() => {
-      const front = String(frontWindow()?.id)
-      // Only take the focus from a window we clicked, never from one the user chose.
-      if (userWindow && activeWindow() !== userWindow && (front === userWindow || clicked.has(front))) activate(userWindow)
-      if (performance.now() < end) return
-      clearInterval(giveBack!)
-      giveBack = userWindow = null
-      clicked.clear()
-    }, GIVE_BACK_CHECK_MS)
-  }
+  // A click brings its window to the front even when sent in the background.
+  const giveBack = createGiveBack({ active: activeWindow, front: () => (frontWindow() ? String(frontWindow()!.id) : null), activate })
+
+  let activity: Ref = null
 
   return {
+    oneWindowPerProgram: true,
     screen() {
       const all = displays()
       const x = Math.min(...all.map((r) => r.x))
@@ -346,6 +342,7 @@ export function createMacBackend(): Backend {
       const w = find(id)
       return w ? accessibleTitles(w.pid).get(w.id) || w.title || w.app : ''
     },
+    program: (id) => String(find(id)?.pid ?? id),
     activate,
 
     sendMouse(id, e) {
@@ -368,11 +365,11 @@ export function createMacBackend(): Backend {
       if (e.type === 'move') return aim(mouseEvent(e.button ? BUTTON[e.button].drag : MOUSE_MOVED, at, e.button ? BUTTON[e.button].number : 0, 0, flags))
       const b = BUTTON[e.button]
       if (e.type === 'down') {
-        beforeBackgroundClick(id)
+        giveBack.before(id)
         aim(mouseEvent(MOUSE_MOVED, at, 0, 0, flags))
       }
       aim(mouseEvent(e.type === 'down' ? b.down : b.up, at, b.number, e.double ? 2 : 1, flags))
-      if (e.type === 'up') afterBackgroundClick()
+      if (e.type === 'up') giveBack.after()
     },
     sendKey(id, combo, down) {
       const w = find(id)
@@ -383,6 +380,17 @@ export function createMacBackend(): Backend {
       if (w) post(modEvent(mod, down, down ? MOD[mod].flag : 0), w.pid)
     },
 
-    preciseTiming: () => {}
+    preciseTiming(on) {
+      // macOS slows down the timers of programs the user is not looking at, which is the usual case here.
+      const info = send(processInfo, selector('processInfo')) as Ref
+      if (on && !activity) {
+        const token = beginActivity(info, selector('beginActivityWithOptions:reason:'), TIME_CRITICAL, str('Clicking')) as Ref
+        activity = send(token, selector('retain')) as Ref
+      } else if (!on && activity) {
+        endActivity(info, selector('endActivity:'), activity)
+        send(activity, selector('release'))
+        activity = null
+      }
+    }
   }
 }

@@ -15,7 +15,8 @@ function createWindow(): BrowserWindow {
     backgroundColor: '#0c0f13',
     autoHideMenuBar: true,
     title: 'AutoClicker',
-    webPreferences: { preload: join(__dirname, '../preload/index.js') }
+    // The spell checker would download a dictionary, and this app should never go online.
+    webPreferences: { preload: join(__dirname, '../preload/index.js'), spellcheck: false }
   })
   window.once('ready-to-show', () => window.show())
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -28,6 +29,8 @@ export function loadPage(window: BrowserWindow, page: 'index' | 'overlay'): void
   if (dev) void window.loadURL(`${dev}/${page}.html`)
   else void window.loadFile(join(__dirname, `../renderer/${page}.html`))
 }
+
+app.commandLine.appendSwitch('disable-component-update')
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
