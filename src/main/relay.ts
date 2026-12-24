@@ -34,7 +34,10 @@ export class Relay {
   private pressed = new Set<string>()
   private running = false
 
-  constructor(private system: RelaySystem) {}
+  constructor(
+    private system: RelaySystem,
+    private settleMs = SETTLE_MS
+  ) {}
 
   get busy(): boolean {
     return this.running
@@ -80,15 +83,15 @@ export class Relay {
         for (let waited = 0; this.pressed.size > 0 && waited < PATIENCE_MS; waited += CHECK_MS) await this.system.sleep(CHECK_MS)
         this.system.hold(true)
         // Keys that were let through just before must reach the user's window first.
-        await this.system.sleep(SETTLE_MS)
+        await this.system.sleep(this.settleMs)
         for (const w of others()) {
           if (await this.system.focus(w)) {
-            await this.system.sleep(SETTLE_MS)
+            await this.system.sleep(this.settleMs)
             await this.deliver(w)
           } else this.done.set(w, this.entries.length)
         }
         await this.system.focus(user)
-        await this.system.sleep(SETTLE_MS)
+        await this.system.sleep(this.settleMs)
         // More keys may arrive while the last ones are being delivered.
         do await this.deliver(user)
         while (this.waiting(user))
@@ -113,10 +116,10 @@ export class Relay {
       if (e.kind === 'key') this.system.key(id, e.combo, e.down)
       else {
         this.system.click(id, e.click)
-        await this.system.sleep(SETTLE_MS)
+        await this.system.sleep(this.settleMs)
       }
       sent = true
     }
-    if (sent) await this.system.sleep(SETTLE_MS)
+    if (sent) await this.system.sleep(this.settleMs)
   }
 }

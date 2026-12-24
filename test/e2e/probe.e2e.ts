@@ -12,7 +12,7 @@ import { bringToFront } from '../../src/main/runner'
 import { KEYS } from '../../src/shared/keys'
 
 // Temporary: the relay on a real Mac, between four windows of one program.
-it.runIf(process.platform === 'darwin')('probe', { timeout: 170_000 }, async () => {
+it.runIf(process.platform === 'darwin')('probe', { timeout: 280_000 }, async () => {
   const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
   const out: string[] = []
   const b = createBackend()
@@ -38,6 +38,8 @@ it.runIf(process.platform === 'darwin')('probe', { timeout: 170_000 }, async () 
   await sleep(1200)
 
   const run = async (label: string, ids: number[], at: { x: number; y: number }, read: () => string[]): Promise<void> => {
+    let want = ''
+    for (const [settle, tagged] of [[25, false], [25, true], [40, false], [60, false]] as [number, boolean][]) {
     const pid = Number(b.program(String(ids[0]))); const app = mkApp(pid)
     const list = [null as unknown]; get(app, WINDOWS, list); const el: Record<string, unknown> = {}
     for (let i = 0; i < Number(count(list[0])); i++) { const e = item(list[0], i); const w = [0]; widOf(e, w); el[w[0]] = e }
@@ -46,27 +48,28 @@ it.runIf(process.platform === 'darwin')('probe', { timeout: 170_000 }, async () 
     const relay = new Relay({
       hold: (on) => void Atomics.store(flag, 0, on ? 1 : 0),
       async focus(w) { const s = performance.now(); set(el[w], MAIN, yes); while (focused() !== Number(w)) { if (performance.now() - s > 400) { missed++; return false } await sleep(2) } switches.push(performance.now() - s); return true },
-      key(_w, combo, down) { const e = mkey(null, KEYS.find((k) => k.id === combo.key)!.mac, down); setFlags(e, 0); post(pid, e) },
+      key(w, combo, down) { const e = mkey(null, KEYS.find((k) => k.id === combo.key)!.mac, down); setFlags(e, 0); if (tagged) field(e, 51, Number(w)); post(pid, e) },
       click(w) { const r = b.clientRect(w)!; for (const t of [5, 1, 2]) { const e = mmouse(null, t, { x: r.x + at.x, y: r.y + at.y }, 0); if (t !== 5) field(e, 1, 1); for (const f of [51, 91, 92]) field(e, f, Number(w)); wloc(e, at); post(pid, e) } },
       sleep
-    })
+    }, settle)
     const [mine, ...rest] = ids.map(String)
     await bringToFront(b, mine, new AbortController().signal); await sleep(300)
     const r = b.clientRect(mine)!; b.moveTo({ x: r.x + at.x, y: r.y + at.y }); await sleep(80); b.mouse('left', true); await sleep(40); b.mouse('left', false); await sleep(150)
     relay.click(mine, rest, null); await sleep(1500)
     onKey = (m) => { const k = KEYS.find((x) => x.mac === m.code); if (k) relay.key(mine, rest, { key: k.id, mods: [] }, m.down, m.held) }
-    let want = ''
-    for (const [period, hold] of [[200, 60], [120, 50], [80, 40]]) {
+    let before = read()
+    for (const [period, hold] of [[200, 60], [110, 50]]) {
       const part = 'thequickbrownfox'; heldCount = 0; switches.length = 0; missed = 0
       for (const c of part) {
         const key = { key: `Key${c.toUpperCase()}`, mods: [] }
         b.key(key, true); setTimeout(() => b.key(key, false), hold); await sleep(period * (0.6 + Math.random() * 0.8))
       }
-      want += part; const s = performance.now(); while (relay.busy && performance.now() - s < 5000) await sleep(5); const lag = performance.now() - s; await sleep(500)
-      const got = read()
-      out.push(`${label} ${period} ms/key: right ${got.map((g) => g === want)} held ${heldCount} misses ${missed} switch avg ${(switches.reduce((x, y) => x + y, 0) / (switches.length || 1)).toFixed(0)} max ${Math.max(0, ...switches).toFixed(0)} lag ${lag.toFixed(0)} ms${got.every((g) => g === want) ? '' : ' GOT ' + JSON.stringify(got)}`)
+      want = part; const s = performance.now(); while (relay.busy && performance.now() - s < 5000) await sleep(5); const lag = performance.now() - s; await sleep(500)
+      const now = read(); const got = now.map((t, i) => t.slice(before[i].length)); before = now
+      out.push(`${label} settle ${settle}${tagged ? ' tagged' : ''} ${period} ms/key: right ${got.map((g) => g === want)} held ${heldCount} misses ${missed} switch avg ${(switches.reduce((x, y) => x + y, 0) / (switches.length || 1)).toFixed(0)} max ${Math.max(0, ...switches).toFixed(0)} lag ${lag.toFixed(0)} ms${got.every((g) => g === want) ? '' : ' GOT ' + JSON.stringify(got)}`)
     }
     onKey = () => {}
+    }
   }
 
   const dir = mkdtempSync(join(tmpdir(), 'probe-')); const names = ['wa', 'wb', 'wc', 'wd']
@@ -82,12 +85,20 @@ it.runIf(process.platform === 'darwin')('probe', { timeout: 170_000 }, async () 
   try {
     names.forEach((n, i) => {
       writeFileSync(join(dir, `${n}.html`), `<title>${n}:</title><body style="margin:0"><textarea style="position:fixed;inset:0;width:100%;height:100%;font-size:20px" autocorrect="off" spellcheck="false" oninput="document.title='${n}:'+this.value"></textarea>`)
-      execFileSync('osascript', ['-e', `tell application "Safari"`, '-e', `make new document with properties {URL:"file://${join(dir, `${n}.html`)}"}`, '-e', 'delay 1.5', '-e', `set bounds of front window to {${40 + i * 360}, 80, ${380 + i * 360}, 480}`, '-e', 'end tell'], { timeout: 30_000 })
     })
-    await sleep(2500)
-    const all = b.windows().filter((w) => w.app === 'Safari'); out.push(`safari windows ${JSON.stringify(all.map((w) => [w.id, w.title, w.width, w.height]))}`)
-    const ids = names.map((n) => Number(all.find((w) => w.title.startsWith(`${n}:`))!.id))
-    await run('SAFARI', ids, { x: 150, y: 300 }, () => ids.map((w) => b.title(String(w)).split(':')[1] ?? ''))
+    const safari = (): ReturnType<typeof b.windows> => b.windows().filter((w) => w.app === 'Safari')
+    const axv = ax.func('void *AXValueCreate(uint32 type, PT *v)'); const [POS, SIZE] = ['AXPosition', 'AXSize'].map((t) => mk(null, t, 0x08000100))
+    for (const [i, n] of names.entries()) {
+      if (i > 0) { b.key({ key: 'KeyN', mods: ['ctrl'] }, true); b.key({ key: 'KeyN', mods: ['ctrl'] }, false); await sleep(1800) }
+      execFileSync('open', ['-a', 'Safari', join(dir, `${n}.html`)], { timeout: 20_000 }); await sleep(i === 0 ? 6000 : 2500)
+      const w = safari().find((x) => x.title.includes(`${n}:`)); if (!w) { out.push(`no window for ${n}: ${JSON.stringify(b.windows().map((x) => [x.app, x.title]))}`); continue }
+      const app = mkApp(Number(b.program(w.id))); const l = [null as unknown]; get(app, WINDOWS, l)
+      for (let k = 0; k < Number(count(l[0])); k++) { const e = item(l[0], k); const id = [0]; widOf(e, id); if (id[0] === Number(w.id)) { set(e, SIZE, axv(2, { x: 440, y: 420 })); set(e, POS, axv(1, { x: 20 + i * 460, y: 90 })) } }
+      await sleep(500)
+    }
+    const all = safari(); out.push(`safari windows ${JSON.stringify(all.map((w) => [w.id, w.title, w.width, w.height, b.clientRect(w.id)!.x]))}`)
+    const ids = names.map((n) => Number(all.find((w) => w.title.includes(`${n}:`))!.id))
+    await run('SAFARI', ids, { x: 150, y: 300 }, () => ids.map((w) => b.title(String(w)).split(':')[1]?.trim() ?? ''))
   } catch (e) { out.push(`safari failed: ${(e as Error).message}`) }
   Atomics.store(flag, 0, 0); Atomics.store(flag, 1, 1)
   console.log(`PROBE\n${out.join('\n')}\nEND`)
