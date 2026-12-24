@@ -80,6 +80,22 @@ describe('runPlan on the screen', () => {
     expect(took).toBeGreaterThan(380)
     expect(took).toBeLessThan(520)
   })
+
+  it('makes up for a hiccup without a burst', async () => {
+    const f = fakeBackend()
+    if (process.platform !== 'linux') f.backend.preciseTiming = createBackend().preciseTiming
+    const times: number[] = []
+    f.backend.mouse = (_button, down) => {
+      if (!down) return
+      times.push(performance.now())
+      // The computer is busy for a moment.
+      if (times.length === 5) while (performance.now() - times[4] < 80);
+    }
+    await run(plan({ steps: [click(1, 1, { delayMs: 20 })], repeat: { kind: 'count', count: 50 } }), f)
+    expect(times.at(-1)! - times[0]).toBeLessThan(49 * 20 + 40)
+    const gaps = times.slice(1).map((t, i) => t - times[i])
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(9)
+  })
 })
 
 describe('runPlan in several windows', () => {

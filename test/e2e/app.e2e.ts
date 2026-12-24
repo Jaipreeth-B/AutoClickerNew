@@ -144,7 +144,16 @@ describe('AutoClicker', () => {
     const began = performance.now()
     await waitFor('100 clicks', () => fresh('one').length === 100)
     const took = performance.now() - began
-    console.log(`100 clicks at 20 ms took ${Math.round(took)} ms`)
+    // What the app checks before each click, to tell a slow system from a slow app.
+    let checking = 0
+    for (let i = 0; i < 50; i++) {
+      const start = performance.now()
+      backend.windowAt(at('one', 100, 60))
+      backend.inactiveAt?.(at('one', 100, 60))
+      checking += performance.now() - start
+      await sleep(20)
+    }
+    console.log(`100 clicks at 20 ms took ${Math.round(took)} ms, checks ${(checking / 50).toFixed(2)} ms per click`)
     expect(took).toBeLessThan(2600)
   })
 
