@@ -1,7 +1,7 @@
 import { placeInWindow } from '../shared/geometry'
 import type { ClickStep, Repeat, Settings, Step } from '../shared/types'
 import type { Backend } from './native/backend'
-import { clickTurns } from './turns'
+import { clickTurns, wouldMixUp } from './turns'
 
 export interface Plan {
   steps: Step[]
@@ -131,7 +131,7 @@ export async function runPlan(
     const from = step.kind === 'click' ? anchorFor(step, targets) : null
     if (step.kind === 'click' && !from) return
 
-    if (plan.delivery === 'background') {
+    if (plan.delivery === 'background' && !wouldMixUp(backend, targets)) {
       if (step.kind === 'key') {
         return press(step, (down) => {
           for (const id of targets) backend.sendKey(id, step.combo, down)

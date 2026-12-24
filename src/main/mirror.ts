@@ -40,8 +40,16 @@ export class Mirror {
 
   handle(e: InputEvent): void {
     const { windows, settings, ignore, paused } = this.options()
-    const others = (source: string | null | undefined): string[] =>
-      !paused && source && windows.includes(source) ? windows.filter((w) => w !== source) : []
+    const others = (source: string | null | undefined): string[] => {
+      if (paused || !source || !windows.includes(source)) return []
+      const rest = windows.filter((w) => w !== source)
+      if (!this.backend.oneWindowPerProgram) return rest
+      const used = new Set([this.backend.program(source)])
+      return rest.filter((w) => {
+        const program = this.backend.program(w)
+        return !used.has(program) && used.add(program)
+      })
+    }
 
     switch (e.type) {
       case 'moddown': {

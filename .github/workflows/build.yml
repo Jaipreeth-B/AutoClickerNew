@@ -42,10 +42,6 @@ jobs:
           sleep 2
           DISPLAY=:99 openbox &
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
-      - name: Probe (temporary)
-        if: runner.os == 'macOS'
-        run: npx vitest run --config vitest.e2e.config.mts probe
-        continue-on-error: true
       - run: npm test
       - run: npm run build
       - run: npx electron-builder --publish never

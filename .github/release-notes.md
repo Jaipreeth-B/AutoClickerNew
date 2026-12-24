@@ -32,5 +32,6 @@ On a Mac laptop, hold **Fn** with the F keys.
 
 - The files are not signed, which is why Windows and macOS warn you.
 - Tested on an Intel Mac. Apple chips are supported but not tested yet.
+- A Mac can only mirror live between different programs, such as Chrome and Safari, not between windows of one program. Playing saved clicks works in both.
 - Some programs ignore clicks sent in the background. Use *One after another* for those.
 - Mirrored windows get typing, clicks and Ctrl + letter, but not Alt or Windows key shortcuts.

@@ -270,6 +270,7 @@ export function createMacBackend(): Backend {
   const giveBack = createGiveBack({ active: activeWindow, front: () => (frontWindow() ? String(frontWindow()!.id) : null), activate })
 
   return {
+    oneWindowPerProgram: true,
     screen() {
       const all = displays()
       const x = Math.min(...all.map((r) => r.x))

@@ -106,6 +106,14 @@ describe('runPlan in several windows', () => {
     expect(input(f.log)).toEqual(['a: left down 10,20', 'a: left up 10,20', 'b: left down 10,20', 'b: left up 10,20'])
   })
 
+  it('uses real input where background input could reach the wrong window', async () => {
+    const f = fakeBackend(windows())
+    f.state.programs = { a: 'browser', b: 'browser' }
+    Object.assign(f.backend, { oneWindowPerProgram: true })
+    await run(plan({ steps: [click(10, 20, { anchor })], windows: ['a', 'b'] }), f)
+    expect(input(f.log)).toEqual(['left down 10,20', 'left up 10,20', 'left down 210,20', 'left up 210,20'])
+  })
+
   it('scales positions to the window size only when asked', async () => {
     const f = fakeBackend(windows())
     await run(plan({ steps: [click(10, 20, { anchor })], windows: ['big'] }), f)

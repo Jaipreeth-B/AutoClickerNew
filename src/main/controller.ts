@@ -414,7 +414,12 @@ export class Controller {
     if (this.stopMirror) return this.stopMirror()
     if (!this.backend) return
     this.refreshWindows()
-    if (this.state.selected.length < 2) return this.notify('error', 'Tick at least two windows to mirror between them.')
+    const { selected } = this.state
+    if (selected.length < 2) return this.notify('error', 'Tick at least two windows to mirror between them.')
+    const backend = this.backend
+    const programs = new Set(selected.map((id) => backend.program(id))).size
+    if (backend.oneWindowPerProgram && programs < 2)
+      return this.notify('error', 'A Mac can only mirror between different programs, such as Chrome and Safari. For windows of one program, use "Play in all ticked windows".')
     const mirror = new Mirror(this.backend, () => ({
       windows: this.state.selected,
       settings: this.state.settings.multibox,
@@ -431,7 +436,10 @@ export class Controller {
       this.broadcast()
     }
     this.state.mirroring = true
-    this.state.notice = null
+    this.state.notice =
+      backend.oneWindowPerProgram && programs < selected.length
+        ? { kind: 'info', text: 'Some ticked windows belong to the same program. A Mac can only mirror to one window of each.' }
+        : null
     this.broadcast()
   }
 

@@ -81,6 +81,17 @@ describe('Mirror', () => {
     expect(log).toEqual(['other: left down 10,20', 'other: left up 10,20', 'b: left down 20,40', 'b: left up 20,40'])
   })
 
+  it('keeps to one window of each program where the system cannot tell them apart', () => {
+    const { mirror, log, state, options, backend } = setup()
+    options.windows = ['a', 'b', 'other']
+    state.programs = { a: 'browser', b: 'browser' }
+    Object.assign(backend, { oneWindowPerProgram: true })
+    state.active = 'a'
+    mirror.handle(key('keydown', 'KeyW'))
+    mirror.handle(key('keyup', 'KeyW'))
+    expect(log).toEqual(['other: key KeyW down', 'other: key KeyW up'])
+  })
+
   it('copies nothing while a macro runs, and respects the switches', () => {
     const { mirror, log, state, options } = setup()
     state.active = 'a'

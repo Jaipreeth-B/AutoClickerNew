@@ -13,8 +13,8 @@ const BUTTON: Record<MouseButton, { down: number; up: number; dbl: number; input
   right: { down: 0x204, up: 0x205, dbl: 0x206, inputDown: 0x08, inputUp: 0x10, held: 0x02 },
   middle: { down: 0x207, up: 0x208, dbl: 0x209, inputDown: 0x20, inputUp: 0x40, held: 0x10 }
 }
-/** The side button's "is held" flag. */
-const MK_XBUTTON1 = 0x20
+/** Just further than two clicks may be apart to count as a double-click. */
+const NUDGE_PX = 3
 /** Longer than any program waits for the second half of a double-click. */
 const DOUBLE_CLICK_MS = 600
 const WS_EX_TRANSPARENT = 0x20
@@ -224,17 +224,22 @@ export function createWindowsBackend(): Backend {
   }
 
   /**
-   * Browsers count clicks across all their windows, so clicking two of them quickly would read as a
-   * double-click. Clicks only count together if the same buttons are held, so every other window in a
-   * quick row is told that the side button is down too.
+   * Browsers count clicks across all their windows, so clicking two of them quickly in the same place
+   * would read as a double-click. Every other window of a program is therefore clicked slightly to the side.
    */
-  let lastPress = { top: 0, time: -Infinity, extra: 0 }
-  const extraFor = (top: number): number => {
+  let lastPress = { top: 0, pid: 0, time: -Infinity, nudge: 0 }
+  const nudgeFor = (top: number, x: number): number => {
+    const { pid } = ownerOf(top)
     const now = performance.now()
-    const quick = now - lastPress.time <= DOUBLE_CLICK_MS
-    const extra = top === lastPress.top && quick ? lastPress.extra : quick && lastPress.extra ? 0 : MK_XBUTTON1
-    lastPress = { top, time: now, extra }
-    return extra
+    const quick = now - lastPress.time <= DOUBLE_CLICK_MS && lastPress.pid === pid
+    const user = GetForegroundWindow() as number
+    // Without an earlier click of ours, the one to stay clear of is the user's own.
+    const before = quick ? lastPress.nudge : 0
+    const other = quick ? lastPress.top !== top : user !== top && user !== 0 && ownerOf(user).pid === pid
+    const towardsMiddle = x < (clientRect(top)?.width ?? 0) / 2 ? NUDGE_PX : -NUDGE_PX
+    const nudge = other ? (before ? 0 : towardsMiddle) : before
+    lastPress = { top, pid, time: now, nudge }
+    return nudge
   }
 
   // Windows 11 goes back to slow 15 ms timers when a program's window is covered or minimized,
@@ -303,8 +308,10 @@ export function createWindowsBackend(): Backend {
     program: (id) => String(ownerOf(Number(id)).pid),
     activate,
 
-    sendMouse(id, e) {
+    sendMouse(id, sent) {
       const top = Number(id)
+      const nudge = sent.type === 'down' ? nudgeFor(top, sent.x) : sent.type !== 'wheel' && lastPress.top === top && dragging.has(top) ? lastPress.nudge : 0
+      const e = { ...sent, x: sent.x + nudge }
       // During a drag every message goes to the control where it began.
       const captured = dragging.get(top)
       let target = childAt(top, e)
@@ -322,7 +329,7 @@ export function createWindowsBackend(): Backend {
           lastClicked.set(top, hwnd)
           dragging.set(top, hwnd)
           PostMessageW(hwnd, WM.MOUSEMOVE, keys, packPoint(at))
-          PostMessageW(hwnd, e.double ? BUTTON[e.button].dbl : BUTTON[e.button].down, BUTTON[e.button].held | keys | extraFor(top), packPoint(at))
+          PostMessageW(hwnd, e.double ? BUTTON[e.button].dbl : BUTTON[e.button].down, BUTTON[e.button].held | keys, packPoint(at))
           return
         case 'up':
           dragging.delete(top)

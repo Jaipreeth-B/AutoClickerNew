@@ -26,6 +26,11 @@ export interface Backend {
   windows(): WindowInfo[]
   /** The top-level window at a point. `skipOwn` looks through this app's own windows. */
   windowAt(p: Point, skipOwn?: boolean): { id: string; own: boolean } | null
+  /**
+   * macOS delivers background input to a program, which passes it to the window in use. So it cannot
+   * tell two windows of one program apart, and typing would end up twice in the user's own window.
+   */
+  readonly oneWindowPerProgram?: boolean
   activeWindow(): string | null
   /** Content area in screen pixels, or null if the window is gone. */
   clientRect(id: string): Rect | null
