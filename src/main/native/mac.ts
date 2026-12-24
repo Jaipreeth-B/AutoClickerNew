@@ -30,6 +30,9 @@ const ACTIVE_MAX_AGE_MS = 250
 /** How long the pointer may take to get where it was sent. */
 const SETTLE_MS = 100
 
+/** NSActivityUserInitiatedAllowingIdleSystemSleep and NSActivityLatencyCritical. */
+const TIME_CRITICAL = 0xff00efffffn
+
 type Ref = unknown
 interface Win {
   id: number
@@ -86,6 +89,14 @@ export function createMacBackend(): Backend {
   const AXUIElementPerformAction = services.func('int32 AXUIElementPerformAction(void *element, void *name)')
   // Not in Apple's headers, but the only link between the two ways macOS names a window.
   const AXUIElementGetWindow = services.func('int32 _AXUIElementGetWindow(void *element, _Out_ uint32 *id)')
+
+  const objc = koffi.load('/usr/lib/libobjc.A.dylib')
+  const selector = objc.func('void *sel_registerName(const char *name)')
+  const processInfo = objc.func('void *objc_getClass(const char *name)')('NSProcessInfo') as Ref
+  // One C function that has to be declared once for each way it is called.
+  const send = objc.func('void *objc_msgSend(void *target, void *selector)')
+  const beginActivity = objc.func('void *objc_msgSend(void *target, void *selector, uint64 options, void *reason)')
+  const endActivity = objc.func('void objc_msgSend(void *target, void *selector, void *activity)')
 
   const strings = new Map<string, Ref>()
   const str = (text: string): Ref => {
@@ -276,6 +287,8 @@ export function createMacBackend(): Backend {
   // A click brings its window to the front even when sent in the background.
   const giveBack = createGiveBack({ active: activeWindow, front: () => (frontWindow() ? String(frontWindow()!.id) : null), activate })
 
+  let activity: Ref = null
+
   return {
     oneWindowPerProgram: true,
     screen() {
@@ -367,6 +380,17 @@ export function createMacBackend(): Backend {
       if (w) post(modEvent(mod, down, down ? MOD[mod].flag : 0), w.pid)
     },
 
-    preciseTiming: () => {}
+    preciseTiming(on) {
+      // macOS slows down the timers of programs the user is not looking at, which is the usual case here.
+      const info = send(processInfo, selector('processInfo')) as Ref
+      if (on && !activity) {
+        const token = beginActivity(info, selector('beginActivityWithOptions:reason:'), TIME_CRITICAL, str('Clicking')) as Ref
+        activity = send(token, selector('retain')) as Ref
+      } else if (!on && activity) {
+        endActivity(info, selector('endActivity:'), activity)
+        send(activity, selector('release'))
+        activity = null
+      }
+    }
   }
 }
