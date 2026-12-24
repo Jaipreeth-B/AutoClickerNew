@@ -83,7 +83,7 @@ it.runIf(process.platform === 'darwin')('probe', { timeout: 280_000 }, async () 
   kid.kill()
 
   try {
-    names.forEach((n, i) => {
+    names.forEach((n) => {
       writeFileSync(join(dir, `${n}.html`), `<title>${n}:</title><body style="margin:0"><textarea style="position:fixed;inset:0;width:100%;height:100%;font-size:20px" autocorrect="off" spellcheck="false" oninput="document.title='${n}:'+this.value"></textarea>`)
     })
     const safari = (): ReturnType<typeof b.windows> => b.windows().filter((w) => w.app === 'Safari')
