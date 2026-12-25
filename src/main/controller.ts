@@ -18,6 +18,8 @@ import { buildPlan, runPlan, sleep, type Plan, type RunResult } from './runner'
 
 const COUNTDOWN_SECONDS = 3
 const BROADCAST_MS = 50
+/** While running, the counters only need to be readable. */
+const RUNNING_BROADCAST_MS = 250
 const SCHEDULE_CHECK_MS = 1000
 const HOTKEY_WAIT_MS = 2000
 const HOTKEY_CHECK_MS = 15
@@ -555,7 +557,7 @@ export class Controller {
       this.broadcastTimer = null
       const w = this.window()
       if (w && !w.isDestroyed()) w.webContents.send('state', this.state)
-    }, BROADCAST_MS)
+    }, this.state.phase === 'running' ? RUNNING_BROADCAST_MS : BROADCAST_MS)
   }
 
   dispose(): void {

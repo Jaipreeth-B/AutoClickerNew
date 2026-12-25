@@ -32,6 +32,8 @@ export function loadPage(window: BrowserWindow, page: 'index' | 'overlay'): void
 }
 
 app.commandLine.appendSwitch('disable-component-update')
+// The window hardly ever moves, so it does without the graphics process and its memory.
+app.disableHardwareAcceleration()
 
 // Up to version 1.3.1 the app was called AutoClicker. People who had it keep their macros and settings.
 const oldFolder = join(app.getPath('appData'), 'AutoClicker')
