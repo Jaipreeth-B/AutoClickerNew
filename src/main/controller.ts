@@ -1,9 +1,10 @@
-import { BrowserWindow, clipboard, dialog, globalShortcut, screen as electronScreen, systemPreferences } from 'electron'
+import { BrowserWindow, clipboard, dialog, globalShortcut, powerSaveBlocker, screen as electronScreen, systemPreferences } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { comboAccelerator, IS_MAC, keyById, MOD_KEYS, sameCombo } from '../shared/keys'
 import { contentOf, isWorthKeeping, sameContent } from '../shared/macros'
+import { nextWindow } from '../shared/schedule'
 import { DEFAULT_DELAY, sanitize } from '../shared/settings'
 import { HOTKEY_ACTIONS, type AppState, type HotkeyAction, type Point, type Settings, type SharedResult } from '../shared/types'
 import { decode, encode } from './codec'
@@ -13,10 +14,13 @@ import { Mirror } from './mirror'
 import { createBackend } from './native'
 import type { Backend } from './native/backend'
 import { anchorAt, Recorder } from './recorder'
-import { buildPlan, runPlan, sleep, type RunResult } from './runner'
+import { buildPlan, runPlan, sleep, type Plan, type RunResult } from './runner'
 
 const COUNTDOWN_SECONDS = 3
 const BROADCAST_MS = 50
+const SCHEDULE_CHECK_MS = 1000
+const HOTKEY_WAIT_MS = 2000
+const HOTKEY_CHECK_MS = 15
 const SAVE_DELAY_MS = 300
 
 const MACRO_FILES = [{ name: 'AutoClicker macro', extensions: ['acmacro'] }]
@@ -51,6 +55,7 @@ export class Controller {
       settings: sanitize(this.readFile()),
       phase: 'idle',
       countdown: 0,
+      startsAt: 0,
       progress: { loop: 0, step: 0, actions: 0 },
       mirroring: false,
       windows: [],
@@ -120,28 +125,77 @@ export class Controller {
   // Running
 
   start({ countdown }: { countdown: boolean }): void {
-    if (this.state.phase !== 'idle' || !this.backend) return
+    // A held hotkey repeats, so also look for a run that is only just starting.
+    if (this.state.phase !== 'idle' || this.activity || !this.backend) return
     this.refreshWindows()
     const plan = buildPlan(this.state.settings, this.state.selected)
     if ('error' in plan) return this.notify('error', plan.error)
-    const backend = this.backend
+    const { schedule } = this.state.settings
     void this.during(async (signal) => {
+      if (!countdown) await this.untilHotkeyReleased(signal)
+      if (signal.aborted) return
+      if (schedule.enabled) return this.runOnSchedule(signal, countdown)
       if (countdown && !(await this.countDown('countdown', signal))) return
-      this.state.phase = 'running'
-      this.state.progress = { loop: 1, step: 0, actions: 0 }
-      this.broadcast()
-      const result = await runPlan(plan, backend, signal, (p) => {
-        this.state.progress = p
-        this.broadcast()
-      })
-      this.reportRun(result)
+      await this.runOnce(plan, signal)
     })
+  }
+
+  /** A held hotkey swallows the first keys on some systems, and its Ctrl or Alt would change them. */
+  private async untilHotkeyReleased(signal: AbortSignal): Promise<void> {
+    const { start } = this.state.settings.hotkeys
+    const end = performance.now() + HOTKEY_WAIT_MS
+    if (!this.backend!.isHeld(start)) return
+    while (this.backend!.isHeld(start) && performance.now() < end && !signal.aborted) await sleep(HOTKEY_CHECK_MS, signal)
+    await sleep(HOTKEY_CHECK_MS, signal)
+  }
+
+  private async runOnce(plan: Plan, signal: AbortSignal): Promise<RunResult> {
+    this.state.phase = 'running'
+    this.state.progress = { loop: 1, step: 0, actions: 0 }
+    this.broadcast()
+    const result = await runPlan(plan, this.backend!, signal, (p) => {
+      this.state.progress = p
+      this.broadcast()
+    })
+    this.reportRun(result)
+    return result
+  }
+
+  /** Waits for the scheduled time, runs until its end, and does so again the next day if asked to. */
+  private async runOnSchedule(signal: AbortSignal, countdown: boolean): Promise<void> {
+    const { schedule } = this.state.settings
+    // A sleeping computer would miss the start.
+    const awake = powerSaveBlocker.start('prevent-app-suspension')
+    try {
+      let from = Date.now()
+      do {
+        const { start, end } = nextWindow(schedule, from)
+        const early = Date.now() < start
+        if (early) {
+          this.state.phase = 'scheduled'
+          this.state.startsAt = start
+          this.broadcast()
+          // Looking at the clock every so often stays right if it is changed.
+          while (Date.now() < start && !signal.aborted) await sleep(Math.min(start - Date.now(), SCHEDULE_CHECK_MS), signal)
+        } else if (countdown && !(await this.countDown('countdown', signal))) return
+        if (signal.aborted) return
+        // Windows may have been closed since the button was pressed.
+        this.refreshWindows()
+        const plan = buildPlan(this.state.settings, this.state.selected)
+        if ('error' in plan) return this.notify('error', plan.error)
+        const { reason } = await this.runOnce({ ...plan, until: end }, signal)
+        if (reason !== 'finished') return
+        from = end
+      } while (schedule.daily)
+    } finally {
+      powerSaveBlocker.stop(awake)
+    }
   }
 
   private reportRun({ reason, skippedOwn }: RunResult): void {
     if (reason === 'windows-closed') this.notify('error', 'Stopped because every ticked window was closed.')
     else if (skippedOwn > 0)
-      this.notify('info', `Skipped ${skippedOwn} ${skippedOwn === 1 ? 'click' : 'clicks'} because AutoClicker's own window was in the way. Move or minimize it next time.`)
+      this.notify('info', `Skipped ${skippedOwn} ${skippedOwn === 1 ? 'action' : 'actions'} because AutoClicker's own window was in the way. Move or minimize it next time.`)
     else if (reason === 'finished') this.notify('info', `Finished. ${this.state.progress.actions} ${this.state.progress.actions === 1 ? 'action' : 'actions'} done.`)
   }
 
@@ -196,7 +250,7 @@ export class Controller {
     if (settings.mode === 'single') this.apply({ single: { ...settings.single, target: 'point', point: spot } })
     else {
       const delayMs = settings.steps.at(-1)?.delayMs ?? DEFAULT_DELAY
-      this.apply({ steps: [...settings.steps, { id: randomUUID(), kind: 'click', ...spot, button: 'left', double: false, delayMs }] })
+      this.apply({ mode: 'sequence', steps: [...settings.steps, { id: randomUUID(), kind: 'click', ...spot, button: 'left', double: false, delayMs }] })
     }
   }
 
@@ -424,7 +478,7 @@ export class Controller {
       windows: this.state.selected,
       settings: this.state.settings.multibox,
       ignore: Object.values(this.state.settings.hotkeys),
-      paused: this.state.phase !== 'idle'
+      paused: this.state.phase !== 'idle' && this.state.phase !== 'scheduled'
     }))
     const unlisten = this.listen((e) => mirror.handle(e))
     if (!unlisten) return

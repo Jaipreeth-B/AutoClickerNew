@@ -40,15 +40,27 @@ export interface KeyStep {
 export type Step = ClickStep | KeyStep
 
 export interface Repeat {
-  kind: 'forever' | 'count'
+  kind: 'forever' | 'count' | 'duration'
   count: number
+  durationMs: number
+}
+
+/** Times of day as HH:MM. An end before the start means the next day. */
+export interface Schedule {
+  enabled: boolean
+  from: string
+  to: string
+  daily: boolean
 }
 
 export type HotkeyAction = 'start' | 'stop' | 'record' | 'capture' | 'mirror'
 export const HOTKEY_ACTIONS: readonly HotkeyAction[] = ['start', 'stop', 'record', 'capture', 'mirror']
 
 export interface Settings {
-  mode: 'single' | 'sequence'
+  mode: 'single' | 'keys' | 'sequence'
+  /** Keys pressed one after the other, wherever the user is typing. */
+  keys: { combos: Combo[]; intervalMs: number }
+  schedule: Schedule
   single: {
     target: 'cursor' | 'point'
     point: (Point & { anchor?: Anchor }) | null
@@ -75,7 +87,8 @@ export interface Settings {
 }
 
 /** The part of the settings that a macro keeps: what to click and how often. */
-export type MacroContent = Pick<Settings, 'repeat'> & ({ mode: 'single'; single: Settings['single'] } | { mode: 'sequence'; steps: Step[] })
+export type MacroContent = Pick<Settings, 'repeat' | 'schedule'> &
+  ({ mode: 'single'; single: Settings['single'] } | { mode: 'keys'; keys: Settings['keys'] } | { mode: 'sequence'; steps: Step[] })
 
 export interface Macro {
   id: string
@@ -110,13 +123,15 @@ export interface WindowInfo {
   height: number
 }
 
-export type Phase = 'idle' | 'countdown' | 'running' | 'recording' | 'picking' | 'capturing'
+export type Phase = 'idle' | 'scheduled' | 'countdown' | 'running' | 'recording' | 'picking' | 'capturing'
 
 export interface AppState {
   settings: Settings
   phase: Phase
   /** Seconds left while counting down. */
   countdown: number
+  /** When a scheduled run begins, while waiting for it. */
+  startsAt: number
   progress: { loop: number; step: number; actions: number }
   mirroring: boolean
   windows: WindowInfo[]

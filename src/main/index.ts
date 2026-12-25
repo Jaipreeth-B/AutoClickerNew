@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain, session } from 'electron'
 import { join } from 'node:path'
 import type { Settings } from '../shared/types'
 import { Controller } from './controller'
@@ -41,6 +41,9 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   void app.whenReady().then(() => {
+    // Turning it off for each window is not enough: the dictionary belongs to the session.
+    session.defaultSession.setSpellCheckerEnabled(false)
+    session.defaultSession.setSpellCheckerLanguages([])
     const controller = new Controller(join(app.getPath('userData'), 'settings.json'), () => mainWindow, loadPage)
 
     ipcMain.handle('getState', () => controller.state)

@@ -16,6 +16,7 @@ export function fakeBackend(windows: Record<string, Rect> = {}) {
     moveTo: (p) => void (state.cursor = { x: p.x, y: p.y }),
     mouse: (b, down) => void log.push(`${b} ${down ? 'down' : 'up'} ${state.cursor.x},${state.cursor.y}`),
     key: (c, down) => void log.push(`key ${name(c)} ${down ? 'down' : 'up'}`),
+    isHeld: () => false,
     windows: () => [],
     windowAt(p, skipOwn) {
       const id = Object.keys(windows).find((w) => contains(windows[w], p) && !(skipOwn && w === OWN))

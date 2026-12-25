@@ -4,7 +4,10 @@ import type { Macro, MacroContent, Point, Rect, Settings } from './types'
 export const MAX_NAME = 60
 
 export function contentOf(s: Settings): MacroContent {
-  return s.mode === 'single' ? { mode: s.mode, single: s.single, repeat: s.repeat } : { mode: s.mode, steps: s.steps, repeat: s.repeat }
+  const { repeat, schedule } = s
+  if (s.mode === 'single') return { mode: s.mode, single: s.single, repeat, schedule }
+  if (s.mode === 'keys') return { mode: s.mode, keys: s.keys, repeat, schedule }
+  return { mode: s.mode, steps: s.steps, repeat, schedule }
 }
 
 /** Full settings for a macro, for code that works with those. */
@@ -13,7 +16,11 @@ export const settingsFor = (content: MacroContent): Settings => ({ ...defaultSet
 export const sameContent = (a: MacroContent, b: MacroContent): boolean => JSON.stringify(a) === JSON.stringify(b)
 
 /** True when there is something the user would have to redo. */
-export const isWorthKeeping = (c: MacroContent): boolean => (c.mode === 'sequence' ? c.steps.length > 0 : c.single.target === 'point' && c.single.point !== null)
+export function isWorthKeeping(c: MacroContent): boolean {
+  if (c.mode === 'sequence') return c.steps.length > 0
+  if (c.mode === 'keys') return c.keys.combos.length > 0
+  return c.single.target === 'point' && c.single.point !== null
+}
 
 export const cleanName = (name: unknown): string =>
   (typeof name === 'string' ? name.replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, MAX_NAME) : '') || 'My macro'
@@ -22,13 +29,14 @@ export const cleanName = (name: unknown): string =>
 export function sanitizeMacro(input: unknown): Omit<Macro, 'id'> | null {
   const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const content = contentOf(sanitize(o.content))
-  if (!o.content || (content.mode === 'sequence' && content.steps.length === 0)) return null
+  if (!o.content || (content.mode !== 'single' && !isWorthKeeping(content))) return null
   const r = (o.screen && typeof o.screen === 'object' ? o.screen : {}) as Record<string, unknown>
   const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
   return { name: cleanName(o.name), content, screen: { x: n(r.x), y: n(r.y), width: n(r.width), height: n(r.height) } }
 }
 
 function mapPoints(c: MacroContent, change: <T extends Point>(p: T) => T): MacroContent {
+  if (c.mode === 'keys') return c
   if (c.mode === 'sequence') return { ...c, steps: c.steps.map((s) => (s.kind === 'click' ? change(s) : s)) }
   return { ...c, single: { ...c.single, point: c.single.point && change(c.single.point) } }
 }

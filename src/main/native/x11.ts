@@ -39,6 +39,7 @@ export function createX11Backend(): Backend {
   )
   const XSendEvent = x11.func('int XSendEvent(void *d, ulong w, bool propagate, long mask, void *event)')
   const XKeysymToKeycode = x11.func('uint8 XKeysymToKeycode(void *d, ulong sym)')
+  const XQueryKeymap = x11.func('int XQueryKeymap(void *d, _Out_ uint8 *keys)')
   const XTestFakeMotionEvent = xtst.func('int XTestFakeMotionEvent(void *d, int screen, int x, int y, ulong delay)')
   const XTestFakeButtonEvent = xtst.func('int XTestFakeButtonEvent(void *d, uint button, bool press, ulong delay)')
   const XTestFakeKeyEvent = xtst.func('int XTestFakeKeyEvent(void *d, uint keycode, bool press, ulong delay)')
@@ -199,6 +200,13 @@ export function createX11Backend(): Backend {
       XTestFakeKeyEvent(display, keycode(key.sym), down, 0)
       if (!down) for (const m of mods.reverse()) XTestFakeKeyEvent(display, m, false, 0)
       XFlush(display)
+    },
+
+    isHeld(combo) {
+      const keys = Buffer.alloc(32)
+      XQueryKeymap(display, keys)
+      const syms = [keyById(combo.key)?.sym ?? 0, ...combo.mods.map((m) => MOD_KEYS[m].sym)]
+      return syms.map(keycode).some((code) => (keys[code >> 3] & (1 << (code & 7))) !== 0)
     },
 
     windows() {

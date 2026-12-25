@@ -10,7 +10,7 @@ const click = (x: number, y: number, extra: Partial<ClickStep> = {}): ClickStep 
 })
 const key: KeyStep = { id: 'k', kind: 'key', combo: { key: 'KeyA', mods: ['ctrl'] }, delayMs: 1 }
 const plan = (p: Partial<Plan>): Plan => ({
-  steps: [], followCursor: false, repeat: { kind: 'count', count: 1 }, windows: null, delivery: 'background', scale: true, ...p
+  steps: [], followCursor: false, repeat: { kind: 'count', count: 1, durationMs: 1000 }, windows: null, delivery: 'background', scale: true, ...p
 })
 /** Windows and macOS only have timers fine enough when asked, so ask the way the app does. */
 const preciseTiming = process.platform === 'linux' ? null : createBackend().preciseTiming
@@ -20,7 +20,7 @@ const run = (p: Plan, f: ReturnType<typeof fakeBackend>, signal = new AbortContr
 describe('runPlan on the screen', () => {
   it('plays the steps in order and loops the whole list', async () => {
     const f = fakeBackend()
-    const result = await run(plan({ steps: [click(1, 2), click(3, 4, { button: 'right' }), key], repeat: { kind: 'count', count: 2 } }), f)
+    const result = await run(plan({ steps: [click(1, 2), click(3, 4, { button: 'right' }), key], repeat: { kind: 'count', count: 2, durationMs: 1000 } }), f)
     const once = ['left down 1,2', 'left up 1,2', 'right down 3,4', 'right up 3,4', 'key ctrl+KeyA down', 'key ctrl+KeyA up']
     expect(input(f.log)).toEqual([...once, ...once])
     expect(result.reason).toBe('finished')
@@ -44,7 +44,7 @@ describe('runPlan on the screen', () => {
     const stop = new AbortController()
     setTimeout(() => stop.abort(), 80)
     const started = performance.now()
-    const result = await run(plan({ steps: [click(1, 2, { delayMs: 60_000 })], repeat: { kind: 'forever', count: 1 } }), f, stop.signal)
+    const result = await run(plan({ steps: [click(1, 2, { delayMs: 60_000 })], repeat: { kind: 'forever', count: 1, durationMs: 1000 } }), f, stop.signal)
     expect(result.reason).toBe('stopped')
     expect(performance.now() - started).toBeLessThan(1000)
     expect(input(f.log)).toEqual(['left down 1,2', 'left up 1,2'])
@@ -76,7 +76,7 @@ describe('runPlan on the screen', () => {
     const f = fakeBackend()
     if (preciseTiming) f.backend.preciseTiming = preciseTiming
     const started = performance.now()
-    await run(plan({ steps: [click(1, 1, { delayMs: 10 })], repeat: { kind: 'count', count: 40 } }), f)
+    await run(plan({ steps: [click(1, 1, { delayMs: 10 })], repeat: { kind: 'count', count: 40, durationMs: 1000 } }), f)
     const took = performance.now() - started
     expect(took).toBeGreaterThan(380)
     expect(took).toBeLessThan(520)
@@ -92,7 +92,7 @@ describe('runPlan on the screen', () => {
       // The computer is busy for a moment.
       if (times.length === 5) while (performance.now() - times[4] < 80);
     }
-    await run(plan({ steps: [click(1, 1, { delayMs: 20 })], repeat: { kind: 'count', count: 50 } }), f)
+    await run(plan({ steps: [click(1, 1, { delayMs: 20 })], repeat: { kind: 'count', count: 50, durationMs: 1000 } }), f)
     expect(times.at(-1)! - times[0]).toBeLessThan(49 * 20 + 40)
     const gaps = times.slice(1).map((t, i) => t - times[i])
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(9)
@@ -153,13 +153,60 @@ describe('runPlan in several windows', () => {
 
   it('stops when all windows are gone', async () => {
     const f = fakeBackend(windows())
-    const p = plan({ steps: [click(10, 20, { anchor, delayMs: 5 })], windows: ['a'], repeat: { kind: 'forever', count: 1 } })
+    const p = plan({ steps: [click(10, 20, { anchor, delayMs: 5 })], windows: ['a'], repeat: { kind: 'forever', count: 1, durationMs: 1000 } })
     setTimeout(() => delete (f.windows as Record<string, unknown>).a, 30)
     expect((await run(p, f)).reason).toBe('windows-closed')
   })
 })
 
+describe('runs with an end', () => {
+  const forever = { count: 1, durationMs: 150 }
+
+  it('stops after the chosen duration, even during a long wait', async () => {
+    const f = fakeBackend()
+    const started = performance.now()
+    const result = await run(plan({ steps: [click(1, 2, { delayMs: 60_000 })], repeat: { kind: 'duration', ...forever } }), f)
+    expect(result.reason).toBe('finished')
+    expect(performance.now() - started).toBeGreaterThan(140)
+    expect(performance.now() - started).toBeLessThan(600)
+  })
+
+  it('stops at the scheduled end, whichever way it repeats', async () => {
+    for (const kind of ['forever', 'count', 'duration'] as const) {
+      const f = fakeBackend()
+      const repeat = { kind, count: 1_000_000, durationMs: 60_000 }
+      const result = await run(plan({ steps: [click(1, 2, { delayMs: 20 })], repeat, until: Date.now() + 100 }), f)
+      expect(result.reason).toBe('finished')
+      expect(input(f.log).length).toBeGreaterThan(4)
+      expect(input(f.log).length).toBeLessThan(16)
+    }
+  })
+
+  it('does not press keys in its own window', async () => {
+    const f = fakeBackend()
+    f.state.active = OWN
+    f.state.programs = { [OWN]: String(process.pid) }
+    const result = await run(plan({ steps: [key] }), f)
+    expect(input(f.log)).toEqual([])
+    expect(result.skippedOwn).toBe(1)
+  })
+})
+
 describe('buildPlan', () => {
+  it('presses the chosen keys in turn', () => {
+    const s = defaultSettings()
+    const keys = { combos: [{ key: 'KeyW', mods: [] }, { key: 'KeyA', mods: [] }], intervalMs: 40 }
+    expect(buildPlan({ ...s, mode: 'keys', keys }, [])).toMatchObject({ steps: [{ combo: keys.combos[0], delayMs: 40 }, { combo: keys.combos[1], delayMs: 40 }] })
+    expect(buildPlan({ ...s, mode: 'keys' }, [])).toHaveProperty('error')
+  })
+
+  it("refuses to press the app's own hotkeys", () => {
+    const s = defaultSettings()
+    const f7 = { key: 'F7', mods: [] }
+    expect(buildPlan({ ...s, mode: 'keys', keys: { combos: [f7], intervalMs: 40 } }, [])).toMatchObject({ error: expect.stringContaining('F7') })
+    expect(buildPlan({ ...s, mode: 'sequence', steps: [{ ...key, combo: f7 }] }, [])).toHaveProperty('error')
+  })
+
   it('explains what is missing', () => {
     const s = defaultSettings()
     expect(buildPlan({ ...s, mode: 'sequence' }, [])).toHaveProperty('error')

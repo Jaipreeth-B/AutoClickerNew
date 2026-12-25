@@ -67,10 +67,18 @@ describe('summarize', () => {
     const s = defaultSettings()
     expect(summarize(s, 0)).toBe('Left-click at your pointer every 100 ms, until you stop it.')
     s.mode = 'sequence'
-    s.repeat = { kind: 'count', count: 1 }
+    s.repeat = { kind: 'count', count: 1, durationMs: 1000 }
     s.multibox.enabled = true
     const k = { kind: 'key' as const, combo: { key: 'KeyA', mods: [] }, delayMs: 1 }
     s.steps = [{ ...k, id: '1' }, { ...k, id: '2' }]
     expect(summarize(s, 2)).toBe('Play 2 key presses in order in 2 windows, 1 time.')
+    s.multibox.enabled = false
+    s.mode = 'keys'
+    s.keys = { combos: ['KeyW', 'KeyA'].map((key) => ({ key, mods: [] })), intervalMs: 500 }
+    s.repeat = { kind: 'duration', count: 1, durationMs: 5_430_000 }
+    expect(summarize(s, 0)).toBe('Press W, A, one key every 500 ms, for 1 h 30 min 30 sec.')
+    s.repeat.kind = 'forever'
+    s.schedule = { enabled: true, from: '22:00', to: '02:00', daily: true }
+    expect(summarize(s, 0)).toBe('Press W, A, one key every 500 ms, between 22:00 and 02:00 every day.')
   })
 })

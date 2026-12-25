@@ -76,6 +76,7 @@ export function createWindowsBackend(): Backend {
   const AttachThreadInput = user32.func('bool __stdcall AttachThreadInput(uint32 from, uint32 to, bool attach)')
   const PostMessageW = user32.func('bool __stdcall PostMessageW(intptr_t hwnd, uint32 msg, uintptr_t wParam, intptr_t lParam)')
   const ToUnicode = user32.func('int __stdcall ToUnicode(uint32 vk, uint32 scan, const uint8 *state, void *out, int max, uint32 flags)')
+  const GetAsyncKeyState = user32.func('int16 __stdcall GetAsyncKeyState(int vk)')
   const GetKeyState = user32.func('int16 __stdcall GetKeyState(int vk)')
   const GetCurrentThreadId = kernel32.func('uint32 __stdcall GetCurrentThreadId()')
   const OpenProcess = kernel32.func('intptr_t __stdcall OpenProcess(uint32 access, bool inherit, uint32 pid)')
@@ -271,6 +272,8 @@ export function createWindowsBackend(): Backend {
       sendVk(key.vk, scan, extended, down)
       if (!down) for (const m of mods.reverse()) sendVk(m.vk, m.scan, false, false)
     },
+
+    isHeld: (combo) => [keyById(combo.key)?.vk ?? 0, ...combo.mods.map((m) => MOD_KEYS[m].vk)].some((vk) => (GetAsyncKeyState(vk) as number) < 0),
 
     windows() {
       const found = []

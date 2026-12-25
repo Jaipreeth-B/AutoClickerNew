@@ -10,7 +10,8 @@ import type { MacroContent } from '../src/shared/types'
 const screen = { x: 0, y: 0, width: 1000, height: 500 }
 const content: MacroContent = {
   mode: 'sequence',
-  repeat: { kind: 'count', count: 3 },
+  schedule: { enabled: false, from: '09:00', to: '17:00', daily: false },
+  repeat: { kind: 'count', count: 3, durationMs: 1000 },
   steps: [
     { id: '1', kind: 'click', x: 100, y: 50, button: 'left', double: false, delayMs: 20, anchor: { x: 1, y: 2, width: 3, height: 4, title: 'Inbox - me@example.com' } },
     { id: '2', kind: 'key', combo: { key: 'KeyV', mods: ['ctrl'] }, delayMs: 30 }
@@ -74,6 +75,19 @@ describe('MacroLibrary', () => {
     })
     expect(library.addShared(code, mine).content).toMatchObject({ steps: [{ x: 200, y: 150 }, {}] })
     expect(library.addShared(code, null).content).toMatchObject({ steps: [{ x: 100, y: 50 }, {}] })
+  })
+
+  it('saves and shares a macro that presses keys on a schedule', () => {
+    const keys: MacroContent = {
+      mode: 'keys',
+      keys: { combos: [{ key: 'KeyW', mods: [] }, { key: 'KeyS', mods: ['ctrl'] }], intervalMs: 250 },
+      repeat: { kind: 'duration', count: 1, durationMs: 90_000 },
+      schedule: { enabled: true, from: '22:00', to: '01:30', daily: true }
+    }
+    const library = new MacroLibrary(newFile())
+    const code = library.share(library.add({ name: 'Keys', content: keys, screen }).id)!
+    expect(library.addShared(code, { ...screen, width: 5 }).content).toEqual(keys)
+    expect(previewShared(code, screen)).toMatchObject({ preview: { pressesKeys: true, steps: ['Press W', `Press ${MOD_KEYS.ctrl.label} + S`] } })
   })
 
   it('refuses empty macros', () => {

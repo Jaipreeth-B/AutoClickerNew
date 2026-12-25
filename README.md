@@ -1,6 +1,6 @@
 # AutoClicker
 
-A desktop auto clicker that anyone can use. Click one spot or a whole list of spots in order, repeat it as often as you like, and do the same thing in several windows at once.
+A desktop auto clicker that anyone can use. Click one spot or a whole list of spots in order, press keys, repeat it as often as you like or on a schedule, and do the same thing in several windows at once.
 
 ![The AutoClicker window while it is clicking](docs/cockpit.png)
 
@@ -12,6 +12,7 @@ A desktop auto clicker that anyone can use. Click one spot or a whole list of sp
 - **Fits each window.** Positions adjust when the windows are different sizes.
 - **Share macros safely.** A macro becomes an encrypted code or file. Whoever gets it sees every step before adding it, and nothing starts by itself.
 - **One app for Windows, Mac and Linux.** Macros work across all three, and Ctrl shortcuts become Cmd on a Mac.
+- **Runs by itself.** Set a start and end time, once or every day, or let it run for a set time.
 - **Always says what it will do.** One plain sentence by the Start button, plus a live speed gauge while it runs.
 - **Private and free.** No ads, no account, and it never goes online.
 
@@ -34,9 +35,13 @@ Each system has its own file. There is nothing else to install.
 - *Record my clicks*: click as you normally would. Your timing is kept.
 - *Pick on screen*: the screen dims, and each click adds a numbered spot. When you are done, press **Enter** to confirm your clicks and leave the selection mode.
 - *Use pointer position*: saves where your pointer is.
-- *Add a key press*: adds a key, such as `Ctrl + V`, to the list.
+- *Add key presses*: click keys on the keyboard shown on the screen, such as `Ctrl` and then `V`.
 
-**Repeat** loops the clicks until you stop it, or a set number of times.
+**Keyboard keys.** Choose one key to press again and again, or several to press in order. They go to the window you are using.
+
+**Repeat** goes on until you stop it, a set number of times, or for a set time such as 1 hour 30 minutes.
+
+**Schedule** runs only between two times, such as 22:00 and 02:00, once or every day. Press Start, and it waits by itself. Keep AutoClicker open and the screen unlocked. It keeps the computer awake while it waits.
 
 ### Saved and shared macros
 
@@ -98,6 +103,7 @@ npm run dev
 | --- | --- |
 | `src/shared` | Settings, key table and types used everywhere |
 | `src/main/runner.ts` | Plays the list, on screen or in several windows |
+| `src/shared/schedule.ts` | Works out when a scheduled run starts and ends |
 | `src/main/recorder.ts`, `mirror.ts` | Recording and live mirroring |
 | `src/main/library.ts`, `codec.ts` | Saved macros and their encryption |
 | `src/main/native` | Windows (Win32), macOS (Quartz) and Linux (X11) input |
