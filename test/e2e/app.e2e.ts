@@ -186,9 +186,12 @@ describe('MechaMacro', () => {
     await sleep(300)
     await press('F6')
     await waitFor('first click', () => fresh('one').length > 0)
-    const began = performance.now()
     await waitFor('100 clicks', () => fresh('one').length === 100)
-    const took = performance.now() - began
+    await idle()
+    const times = readFileSync(`${targets.one.log}.times`, 'utf8').split('\n').filter(Boolean).slice(-100).map(Number)
+    const gaps = times.slice(1).map((t, i) => t - times[i]).sort((x, y) => x - y)
+    // The typical gap, because a shared test computer sometimes stops for a moment.
+    const typical = gaps[Math.floor(gaps.length / 2)]
     // What the app checks before each click, to tell a slow system from a slow app.
     let checking = 0
     for (let i = 0; i < 50; i++) {
@@ -198,8 +201,9 @@ describe('MechaMacro', () => {
       checking += performance.now() - start
       await sleep(20)
     }
-    console.log(`100 clicks at 20 ms took ${Math.round(took)} ms, checks ${(checking / 50).toFixed(2)} ms per click`)
-    expect(took).toBeLessThan(2600)
+    console.log(`100 clicks at 20 ms: ${typical.toFixed(1)} ms apart, ${Math.round(times[99] - times[0])} ms in all, checks ${(checking / 50).toFixed(2)} ms per click`)
+    expect(typical).toBeGreaterThan(12)
+    expect(typical).toBeLessThan(23)
   })
 
   it('records real clicks', async () => {
