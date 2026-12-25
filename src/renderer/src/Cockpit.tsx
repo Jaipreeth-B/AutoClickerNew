@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { comboLabel } from '../../shared/keys'
 import { longDuration, summarize } from '../../shared/summary'
 import type { AppState } from '../../shared/types'
@@ -12,7 +12,9 @@ const TICKS = [1, 10, 100, 1000]
 const position = (rate: number): number => Math.min(1, Math.log10(1 + rate) / Math.log10(1 + 1000))
 const angle = (at: number): number => at * SWEEP - SWEEP / 2
 
-const TRACE_POINTS = 50
+const TRACE_POINTS = 40
+/** Often enough to follow, rare enough to cost next to nothing. */
+const REFRESH_MS = 250
 interface Live {
   rate: number
   seconds: number
@@ -30,7 +32,6 @@ function useLiveRate(running: boolean, actions: number): Live {
     const began = performance.now()
     let samples = [{ at: began, actions: 0 }]
     let trace: number[] = []
-    let ticks = 0
     setLive({ rate: 0, seconds: 0, trace })
     const timer = setInterval(() => {
       const at = performance.now()
@@ -39,9 +40,9 @@ function useLiveRate(running: boolean, actions: number): Live {
       const seconds = (at - began) / 1000
       // Slow runs have too few clicks in the window to measure, so use the whole run.
       const rate = recent >= 3 ? recent / ((at - samples[0].at) / 1000) : latest.current / Math.max(seconds, 1)
-      if (ticks++ % 2 === 0) trace = [...trace, rate].slice(-TRACE_POINTS)
+      trace = [...trace, rate].slice(-TRACE_POINTS)
       setLive({ rate, seconds, trace })
-    }, 100)
+    }, REFRESH_MS)
     return () => clearInterval(timer)
   }, [running])
   return live
@@ -98,7 +99,7 @@ export function Cockpit({ state }: { state: AppState }): ReactNode {
   const lastRun = phase === 'idle' && progress.actions > 0
 
   return (
-    <aside className={`cockpit ${phase} ${mirroring && phase === 'idle' ? 'linked' : ''}`} style={{ '--heat': running ? fraction : 0 } as CSSProperties}>
+    <aside className={`cockpit ${phase} ${mirroring && phase === 'idle' ? 'linked' : ''}`}>
       <div className="core">
         <svg className="gauge" viewBox="0 0 300 300" aria-hidden="true">
           <circle className="spin" cx="150" cy="150" r="115" />

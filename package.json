@@ -43,9 +43,6 @@
     "directories": {
       "output": "release"
     },
-    "files": [
-      "out/**"
-    ],
     "win": {
       "target": [
         {
@@ -54,6 +51,16 @@
             "x64"
           ]
         }
+      ],
+      "files": [
+        "out/**",
+        "!out/**/*.woff",
+        "!node_modules/koffi/{vendor,doc}",
+        "!node_modules/koffi/src/**/*.{cc,hh,cpp,c,h,S,asm,inc,txt}",
+        "!node_modules/@koromix/*/musl_*",
+        "!node_modules/uiohook-napi/{src,libuiohook,binding.gyp}",
+        "!node_modules/uiohook-napi/dist/*.map",
+        "!node_modules/uiohook-napi/prebuilds/{darwin,linux,win32-arm64}*"
       ]
     },
     "portable": {
@@ -69,7 +76,17 @@
         }
       ],
       "artifactName": "MechaMacro-Linux.${ext}",
-      "category": "Utility"
+      "category": "Utility",
+      "files": [
+        "out/**",
+        "!out/**/*.woff",
+        "!node_modules/koffi/{vendor,doc}",
+        "!node_modules/koffi/src/**/*.{cc,hh,cpp,c,h,S,asm,inc,txt}",
+        "!node_modules/@koromix/*/musl_*",
+        "!node_modules/uiohook-napi/{src,libuiohook,binding.gyp}",
+        "!node_modules/uiohook-napi/dist/*.map",
+        "!node_modules/uiohook-napi/prebuilds/{darwin,win32,linux-arm64,linux-loong64}*"
+      ]
     },
     "toolsets": {
       "appimage": "1.0.3"
@@ -87,7 +104,23 @@
       "category": "public.app-category.utilities",
       "identity": "-",
       "hardenedRuntime": false,
-      "x64ArchFiles": "**/*.node"
-    }
+      "x64ArchFiles": "**/*.node",
+      "files": [
+        "out/**",
+        "!out/**/*.woff",
+        "!node_modules/koffi/{vendor,doc}",
+        "!node_modules/koffi/src/**/*.{cc,hh,cpp,c,h,S,asm,inc,txt}",
+        "!node_modules/@koromix/*/musl_*",
+        "!node_modules/uiohook-napi/{src,libuiohook,binding.gyp}",
+        "!node_modules/uiohook-napi/dist/*.map",
+        "!node_modules/uiohook-napi/prebuilds/{win32,linux}*"
+      ]
+    },
+    "electronLanguages": [
+      "en",
+      "en-US"
+    ],
+    "compression": "maximum",
+    "afterPack": "build/trim.cjs"
   }
 }

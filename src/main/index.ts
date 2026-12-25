@@ -32,6 +32,9 @@ export function loadPage(window: BrowserWindow, page: 'index' | 'overlay'): void
 }
 
 app.commandLine.appendSwitch('disable-component-update')
+// The window hardly ever moves, so it does without the graphics process and its memory.
+// Macs always draw with the graphics chip, and doing it without costs them more.
+if (process.platform !== 'darwin') app.disableHardwareAcceleration()
 
 // Up to version 1.3.1 the app was called AutoClicker. People who had it keep their macros and settings.
 const oldFolder = join(app.getPath('appData'), 'AutoClicker')

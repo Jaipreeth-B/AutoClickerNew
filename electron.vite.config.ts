@@ -3,11 +3,12 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'electron-vite'
 
 export default defineConfig({
-  main: {},
-  preload: {},
+  main: { build: { minify: true } },
+  preload: { build: { minify: true } },
   renderer: {
     plugins: [react()],
     build: {
+      minify: true,
       // The page's security policy only allows fonts from files.
       assetsInlineLimit: 0,
       rollupOptions: {

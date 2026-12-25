@@ -4,7 +4,8 @@ MechaMacro is the new name of AutoClicker. Your saved macros and settings are ke
 
 ## New in 1.3.2
 
-- **New name.** The app, the files and the demo video now say MechaMacro. Nothing else changed since 1.3.1.
+- **New name.** The app, the files and the demo video now say MechaMacro. Your macros move over by themselves.
+- **Much lighter.** It uses far less of the processor while it clicks, and almost none while it waits. The files are smaller too.
 
 ## Since 1.3.0
 

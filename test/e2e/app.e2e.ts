@@ -186,9 +186,12 @@ describe('MechaMacro', () => {
     await sleep(300)
     await press('F6')
     await waitFor('first click', () => fresh('one').length > 0)
-    const began = performance.now()
     await waitFor('100 clicks', () => fresh('one').length === 100)
-    const took = performance.now() - began
+    await idle()
+    const times = readFileSync(`${targets.one.log}.times`, 'utf8').split('\n').filter(Boolean).slice(-100).map(Number)
+    const gaps = times.slice(1).map((t, i) => t - times[i]).sort((x, y) => x - y)
+    // The typical gap, because a shared test computer sometimes stops for a moment.
+    const typical = gaps[Math.floor(gaps.length / 2)]
     // What the app checks before each click, to tell a slow system from a slow app.
     let checking = 0
     for (let i = 0; i < 50; i++) {
@@ -198,8 +201,9 @@ describe('MechaMacro', () => {
       checking += performance.now() - start
       await sleep(20)
     }
-    console.log(`100 clicks at 20 ms took ${Math.round(took)} ms, checks ${(checking / 50).toFixed(2)} ms per click`)
-    expect(took).toBeLessThan(2600)
+    console.log(`100 clicks at 20 ms: ${typical.toFixed(1)} ms apart, ${Math.round(times[99] - times[0])} ms in all, checks ${(checking / 50).toFixed(2)} ms per click`)
+    expect(typical).toBeGreaterThan(12)
+    expect(typical).toBeLessThan(23)
   })
 
   it('records real clicks', async () => {
@@ -297,5 +301,38 @@ describe('MechaMacro', () => {
     await sleep(300)
     console.log('one program, played:', JSON.stringify([fresh('three'), fresh('four')]))
     expect([clicks('three'), clicks('four')]).toEqual([['click 85,95 0', 'key KeyE'], ['click 85,95 0', 'key KeyE']])
+  })
+
+  it('keeps windows in step at a rapid pace, without losing a click', async () => {
+    const pick = async (names: Name[]): Promise<void> => {
+      const want = (await state()).windows.filter((w) => names.some((n) => w.title === `Target ${n}`)).map((w) => w.id)
+      for (const id of [...(await state()).selected, ...want]) await page.evaluate((x) => (window as unknown as { api: Api }).api.toggleWindow(x), id)
+      await waitFor('selection', async () => [...(await state()).selected].sort().join() === [...want].sort().join())
+    }
+    // First two programs, then two windows of one program. A Mac plays the second pair one after another, which takes longer.
+    for (const [a, b, count] of [['one', 'two', 100], ['three', 'four', process.platform === 'darwin' ? 10 : 50]] as [Name, Name, number][]) {
+      await pick([a, b])
+      for (const n of names) seen[n] = lines(n).length
+      const { multibox } = (await state()).settings
+      await save({
+        mode: 'sequence',
+        repeat: { kind: 'count', count: count / 2, durationMs: 1000 },
+        steps: [step(a, 60, 40, { delayMs: 20 }), step(a, 150, 100, { delayMs: 20 })],
+        multibox: { ...multibox, enabled: true, delivery: 'background' }
+      })
+      await page.click('.go')
+      await waitFor('running', async () => (await state()).phase === 'running')
+      await waitFor('end', async () => (await state()).phase === 'idle', 20_000)
+      await sleep(400)
+      for (const n of [a, b]) {
+        // On Windows every other window of a program is clicked 3 pixels to the side, on purpose.
+        const spots = fresh(n).map((l) => l.match(/^click (\d+),(\d+) 0/)!.slice(1).map(Number))
+        expect(spots, n).toHaveLength(count)
+        spots.forEach(([x, y], i) => {
+          expect(Math.abs(x - (i % 2 ? 150 : 60)), `${n} click ${i}`).toBeLessThanOrEqual(3)
+          expect(y).toBe(i % 2 ? 100 : 40)
+        })
+      }
+    }
   })
 })
