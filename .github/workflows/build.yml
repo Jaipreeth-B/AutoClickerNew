@@ -22,7 +22,7 @@ jobs:
         include:
           - { name: Windows, os: windows-latest, file: MechaMacro-Windows.exe, app: release/win-unpacked/MechaMacro.exe }
           - { name: Mac, os: macos-15-intel, file: MechaMacro-Mac.dmg, app: release/mac-universal/MechaMacro.app/Contents/MacOS/MechaMacro }
-          - { name: Linux, os: ubuntu-latest, file: MechaMacro-Linux.AppImage, app: release/linux-unpacked/autoclicker }
+          - { name: Linux, os: ubuntu-latest, file: MechaMacro-Linux.AppImage, app: release/linux-unpacked/mechamacro }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

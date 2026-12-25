@@ -14,7 +14,7 @@ import type { Api, AppState, ClickStep, Settings } from '../../src/shared/types'
  * Set APP_PATH to test a packaged app instead of the build in `out`.
  */
 const shots = resolve('test-results')
-const dir = mkdtempSync(join(tmpdir(), 'autoclicker-'))
+const dir = mkdtempSync(join(tmpdir(), 'mechamacro-'))
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 const backend = createBackend()
 const ci = process.platform === 'linux' ? ['--no-sandbox'] : []
