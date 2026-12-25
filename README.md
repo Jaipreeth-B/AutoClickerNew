@@ -1,6 +1,6 @@
 # AutoClicker
 
-A desktop auto clicker that anyone can use. Click one spot or a whole list of spots in order, repeat it as often as you like, and do the same thing in several windows at once.
+A desktop auto clicker that anyone can use. Click one spot or a whole list of spots in order, press keys, repeat it as often as you like or on a schedule, and do the same thing in several windows at once.
 
 ![The AutoClicker window while it is clicking](docs/cockpit.png)
 
@@ -12,6 +12,7 @@ A desktop auto clicker that anyone can use. Click one spot or a whole list of sp
 - **Fits each window.** Positions adjust when the windows are different sizes.
 - **Share macros safely.** A macro becomes an encrypted code or file. Whoever gets it sees every step before adding it, and nothing starts by itself.
 - **One app for Windows, Mac and Linux.** Macros work across all three, and Ctrl shortcuts become Cmd on a Mac.
+- **Runs by itself.** Set a start and end time, once or every day, or let it run for a set time.
 - **Always says what it will do.** One plain sentence by the Start button, plus a live speed gauge while it runs.
 - **Private and free.** No ads, no account, and it never goes online.
 

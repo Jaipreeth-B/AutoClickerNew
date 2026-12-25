@@ -4,6 +4,20 @@ import type { ReactNode } from 'react'
 export function MechaHead(): ReactNode {
   return (
     <svg className="mecha" viewBox="0 0 240 220" aria-hidden="true">
+      <defs>
+        <linearGradient id="armor-light" gradientUnits="userSpaceOnUse" x1="60" y1="40" x2="110" y2="200">
+          <stop offset="0" stopColor="#effcff" />
+          <stop offset="1" stopColor="#62cdfb" />
+        </linearGradient>
+        <linearGradient id="armor-deep" gradientUnits="userSpaceOnUse" x1="180" y1="40" x2="130" y2="200">
+          <stop offset="0" stopColor="#8fd8fb" />
+          <stop offset="1" stopColor="#2f6fd6" />
+        </linearGradient>
+        <linearGradient id="armor-energy" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#5cf0ff" />
+          <stop offset="1" stopColor="#3f7dff" />
+        </linearGradient>
+      </defs>
       <g className="plate-dark">
         <path d="M46 18 L60 84 L52 108 L36 92 Z" />
         <path d="M194 18 L180 84 L188 108 L204 92 Z" />
