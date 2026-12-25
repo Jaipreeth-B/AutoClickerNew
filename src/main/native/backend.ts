@@ -40,6 +40,8 @@ export interface Backend {
   /** Which running program a window belongs to. Two windows of one browser share theirs. */
   program(id: string): string
   activate(id: string): void
+  /** Waits until the window's program answers, which it cannot do while it is still busy with earlier input. */
+  answer?(id: string): void
 
   /** Input delivered to one window without focusing it. Positions are relative to its content area. */
   sendMouse(id: string, event: WindowMouseEvent): void

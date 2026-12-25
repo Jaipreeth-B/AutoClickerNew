@@ -174,9 +174,11 @@ describe('MechaMacro', () => {
     await press('F7')
     await idle()
     await sleep(200)
-    const count = fresh('one').length
-    await sleep(400)
-    expect(fresh('one').length).toBe(count)
+    // A slow computer shows the last clicks a little late, but there must be exactly as many as the app made.
+    const { actions } = (await state()).progress
+    await waitFor('all clicks', () => fresh('one').length >= actions)
+    await sleep(500)
+    expect(fresh('one').length).toBe(actions)
     expect(fresh('one').every((l) => l.startsWith('click 100,100 0'))).toBe(true)
   })
 
@@ -303,14 +305,20 @@ describe('MechaMacro', () => {
     expect([clicks('three'), clicks('four')]).toEqual([['click 85,95 0', 'key KeyE'], ['click 85,95 0', 'key KeyE']])
   })
 
-  it('keeps windows in step at a rapid pace, without losing a click', { timeout: 100_000 }, async () => {
+  it('keeps windows in step at a rapid pace, without losing a click', { timeout: 240_000 }, async () => {
     const pick = async (names: Name[]): Promise<void> => {
+      // The list is only as new as the last refresh, and the windows may have opened since.
+      await page.evaluate(() => (window as unknown as { api: Api }).api.refreshWindows())
+      await waitFor('windows', async () => names.every((n) => backend.windows().some((w) => w.title === `Target ${n}`)))
+      await page.evaluate(() => (window as unknown as { api: Api }).api.refreshWindows())
+      await sleep(200)
       const want = (await state()).windows.filter((w) => names.some((n) => w.title === `Target ${n}`)).map((w) => w.id)
+      expect(want).toHaveLength(names.length)
       for (const id of [...(await state()).selected, ...want]) await page.evaluate((x) => (window as unknown as { api: Api }).api.toggleWindow(x), id)
       await waitFor('selection', async () => [...(await state()).selected].sort().join() === [...want].sort().join())
     }
     // First two programs, then two windows of one program. A Mac plays the second pair one after another, which takes longer.
-    for (const [a, b, count] of [['one', 'two', 100], ['three', 'four', process.platform === 'darwin' ? 40 : 50]] as [Name, Name, number][]) {
+    for (const [a, b, count] of [['one', 'two', 100], ['three', 'four', process.platform === 'darwin' ? 100 : 50]] as [Name, Name, number][]) {
       await pick([a, b])
       for (const n of names) seen[n] = lines(n).length
       const { multibox } = (await state()).settings
@@ -322,8 +330,9 @@ describe('MechaMacro', () => {
       })
       await page.click('.go')
       await waitFor('running', async () => (await state()).phase === 'running')
-      await waitFor('end', async () => (await state()).phase === 'idle', 60_000)
-      await sleep(400)
+      await waitFor('end', async () => (await state()).phase === 'idle', 150_000)
+      await waitFor('last clicks', () => fresh(a).length >= count && fresh(b).length >= count, 3000).catch(() => {})
+      console.log(`in step, ${a} and ${b}: ${fresh(a).length} and ${fresh(b).length} of ${count}. ${(await state()).notice?.text}`)
       for (const n of [a, b]) {
         // On Windows every other window of a program is clicked 3 pixels to the side, on purpose.
         const spots = fresh(n).map((l) => l.match(/^click (\d+),(\d+) 0/)!.slice(1).map(Number))

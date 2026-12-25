@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createBackend } from '../src/main/native'
 import { buildPlan, runPlan, type Plan } from '../src/main/runner'
 import { defaultSettings } from '../src/shared/settings'
@@ -87,21 +87,27 @@ describe('runPlan on the screen', () => {
   })
 
   it('makes up for a hiccup without a burst', async () => {
-    const f = fakeBackend()
-    if (preciseTiming) f.backend.preciseTiming = preciseTiming
-    const times: number[] = []
-    f.backend.mouse = (_button, down) => {
-      if (!down) return
-      times.push(performance.now())
-      // The computer is busy for a moment.
-      if (times.length === 5) while (performance.now() - times[4] < 80);
+    // On a simulated clock, so that the speed of the test computer does not matter.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'performance', 'Date'] })
+    try {
+      const f = fakeBackend()
+      const times: number[] = []
+      f.backend.mouse = (_button, down) => {
+        if (!down) return
+        times.push(performance.now())
+        // The computer is busy for a moment.
+        if (times.length === 5) vi.advanceTimersByTime(80)
+      }
+      let done = false
+      const running = run(plan({ steps: [click(1, 1, { delayMs: 20 })], repeat: { kind: 'count', count: 50, durationMs: 1000 } }), f).then(() => (done = true))
+      while (!done) await vi.advanceTimersByTimeAsync(1)
+      await running
+      expect(times).toHaveLength(50)
+      expect(times[49] - times[0]).toBeLessThanOrEqual(49 * 20 + 2)
+      expect(Math.min(...gapsOf(times))).toBeGreaterThanOrEqual(10)
+    } finally {
+      vi.useRealTimers()
     }
-    await run(plan({ steps: [click(1, 1, { delayMs: 20 })], repeat: { kind: 'count', count: 50, durationMs: 1000 } }), f)
-    const gaps = gapsOf(times)
-    // Stops of the test computer itself, besides the one made above.
-    const others = gaps.reduce((sum, gap, i) => (i !== 4 && gap > 35 ? sum + gap - 20 : sum), 0)
-    expect(times.at(-1)! - times[0] - others).toBeLessThan(49 * 20 + 40)
-    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(9)
   })
 })
 
