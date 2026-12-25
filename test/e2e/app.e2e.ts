@@ -303,14 +303,14 @@ describe('MechaMacro', () => {
     expect([clicks('three'), clicks('four')]).toEqual([['click 85,95 0', 'key KeyE'], ['click 85,95 0', 'key KeyE']])
   })
 
-  it('keeps windows in step at a rapid pace, without losing a click', async () => {
+  it('keeps windows in step at a rapid pace, without losing a click', { timeout: 100_000 }, async () => {
     const pick = async (names: Name[]): Promise<void> => {
       const want = (await state()).windows.filter((w) => names.some((n) => w.title === `Target ${n}`)).map((w) => w.id)
       for (const id of [...(await state()).selected, ...want]) await page.evaluate((x) => (window as unknown as { api: Api }).api.toggleWindow(x), id)
       await waitFor('selection', async () => [...(await state()).selected].sort().join() === [...want].sort().join())
     }
     // First two programs, then two windows of one program. A Mac plays the second pair one after another, which takes longer.
-    for (const [a, b, count] of [['one', 'two', 100], ['three', 'four', process.platform === 'darwin' ? 10 : 50]] as [Name, Name, number][]) {
+    for (const [a, b, count] of [['one', 'two', 100], ['three', 'four', process.platform === 'darwin' ? 40 : 50]] as [Name, Name, number][]) {
       await pick([a, b])
       for (const n of names) seen[n] = lines(n).length
       const { multibox } = (await state()).settings
@@ -322,7 +322,7 @@ describe('MechaMacro', () => {
       })
       await page.click('.go')
       await waitFor('running', async () => (await state()).phase === 'running')
-      await waitFor('end', async () => (await state()).phase === 'idle', 20_000)
+      await waitFor('end', async () => (await state()).phase === 'idle', 60_000)
       await sleep(400)
       for (const n of [a, b]) {
         // On Windows every other window of a program is clicked 3 pixels to the side, on purpose.

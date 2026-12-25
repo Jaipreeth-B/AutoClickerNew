@@ -194,8 +194,9 @@ export class Controller {
     }
   }
 
-  private reportRun({ reason, skippedOwn }: RunResult): void {
+  private reportRun({ reason, skippedOwn, notInFront }: RunResult): void {
     if (reason === 'windows-closed') this.notify('error', 'Stopped because every ticked window was closed.')
+    else if (notInFront > 0) this.notify('error', `${notInFront} ${notInFront === 1 ? 'action was' : 'actions were'} skipped because a window did not come to the front.`)
     else if (skippedOwn > 0)
       this.notify('info', `Skipped ${skippedOwn} ${skippedOwn === 1 ? 'action' : 'actions'} because MechaMacro's own window was in the way. Move or minimize it next time.`)
     else if (reason === 'finished') this.notify('info', `Finished. ${this.state.progress.actions} ${this.state.progress.actions === 1 ? 'action' : 'actions'} done.`)
