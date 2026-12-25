@@ -346,6 +346,15 @@ export function createMacBackend(): Backend {
       return w ? accessibleTitles(w.pid).get(w.id) || w.title || w.app : ''
     },
     program: (id) => String(find(id)?.pid ?? id),
+    answer(id) {
+      const w = find(id)
+      if (!w || w.pid === process.pid) return
+      const app = AXUIElementCreateApplication(w.pid) as Ref
+      AXUIElementSetMessagingTimeout(app, 1)
+      const value = [null as Ref]
+      if (AXUIElementCopyAttributeValue(app, str('AXFocusedWindow'), value) === 0 && value[0]) CFRelease(value[0])
+      CFRelease(app)
+    },
     activate,
 
     sendMouse(id, e) {

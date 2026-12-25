@@ -74,7 +74,7 @@ const FOCUS_LIMIT_MS = 1000
 const FOCUS_CHECK_MS = 15
 const FOCUS_RETRY_MS = 300
 /** A window has to take its click before the next one comes to the front, or the click is lost. */
-const FOCUS_LEAVE_MS = 40
+const FOCUS_LEAVE_MS = 60
 /** Being in front is not yet being ready for input. */
 const FOCUS_SETTLE_MS = 40
 const MAX_HOLD_MS = 20
@@ -97,6 +97,7 @@ export async function bringToFront(backend: Backend, id: string, signal: AbortSi
     await sleep(FOCUS_CHECK_MS, signal)
     if (backend.activeWindow() !== id) continue
     await sleep(FOCUS_SETTLE_MS, signal)
+    backend.answer?.(id)
     if (!signal.aborted && backend.activeWindow() === id) return true
   }
   return false
@@ -198,7 +199,13 @@ export async function runPlan(
         backend.moveTo({ x: rect.x + at.x, y: rect.y + at.y })
       }
       await pressForReal(step)
-      if (targets.length > 1) await sleep(FOCUS_LEAVE_MS, signal)
+      if (targets.length > 1) {
+        // The input may still be on its way at first, so ask twice. A busy window takes longer to answer.
+        for (let i = 0; i < 2; i++) {
+          await sleep(FOCUS_LEAVE_MS / 2, signal)
+          backend.answer?.(id)
+        }
+      }
     }
   }
 
