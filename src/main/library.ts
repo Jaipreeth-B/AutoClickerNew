@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { cleanName, fitToScreen, sameSize, sanitizeMacro, settingsFor, withoutTitles } from '../shared/macros'
-import { describeStep, summarize } from '../shared/summary'
+import { describeSteps, summarize } from '../shared/summary'
 import type { Macro, MacroInfo, Rect, SharedResult } from '../shared/types'
 import { decode, encode } from './codec'
 
@@ -28,8 +28,8 @@ export function previewShared(code: string, screen: Rect): SharedResult {
       preview: {
         name,
         summary: summarize(settingsFor(content), 0),
-        steps: content.mode === 'sequence' ? content.steps.map(describeStep) : [],
-        pressesKeys: content.mode === 'sequence' && content.steps.some((s) => s.kind === 'key'),
+        steps: describeSteps(content),
+        pressesKeys: content.mode === 'keys' || (content.mode === 'sequence' && content.steps.some((s) => s.kind === 'key')),
         otherScreen: sameSize(from, screen) ? null : { from: size(from), to: size(screen) }
       }
     }

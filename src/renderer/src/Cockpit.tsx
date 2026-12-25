@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { comboLabel } from '../../shared/keys'
-import { summarize } from '../../shared/summary'
+import { longDuration, summarize } from '../../shared/summary'
 import type { AppState } from '../../shared/types'
 import { api, Keys } from './controls'
 import { MechaHead } from './MechaHead'
@@ -47,20 +47,37 @@ function useLiveRate(running: boolean, actions: number): Live {
   return live
 }
 
+/** Milliseconds until a moment, updated every second. */
+function useTimeLeft(moment: number | null): number {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    if (moment === null) return
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [moment])
+  return moment === null ? 0 : Math.max(0, moment - now)
+}
+
 const showRate = (r: number): string => (r >= 99.5 ? r.toFixed(0) : r.toFixed(1))
 const showTime = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 /** Always on screen: what the app will do, what it is doing, how fast, and the start button. */
 export function Cockpit({ state }: { state: AppState }): ReactNode {
-  const { phase, settings, countdown, progress, mirroring, selected } = state
+  const { phase, settings, countdown, progress, mirroring, selected, startsAt } = state
   const { hotkeys, steps, mode, repeat, single } = settings
   const running = phase === 'running'
   const { rate, seconds, trace } = useLiveRate(running, progress.actions)
 
+  const waitLeft = useTimeLeft(phase === 'scheduled' ? startsAt : null)
+
   let status = mirroring ? `Mirroring ${selected.length} windows` : 'Ready'
   let headline = summarize(settings, selected.length)
-  if (phase === 'countdown') {
+  if (phase === 'scheduled') {
+    status = `Starts at ${new Date(startsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+  } else if (phase === 'countdown') {
     status = 'Starting'
+    if (mode === 'keys') headline = 'Click the window that should get the keys.'
     if (mode === 'single' && single.target === 'cursor') headline = 'Move your pointer to where you want the clicks.'
   } else if (phase === 'capturing') {
     status = 'Saving position'
@@ -109,8 +126,17 @@ export function Cockpit({ state }: { state: AppState }): ReactNode {
           </span>
         )}
         <p className="speed">
-          <strong>{showRate(running || lastRun ? rate : 0)}</strong>
-          <span>{lastRun ? 'per second, last run' : 'per second'}</span>
+          {phase === 'scheduled' ? (
+            <>
+              <strong className="wait-left">{longDuration(waitLeft)}</strong>
+              <span>until it starts</span>
+            </>
+          ) : (
+            <>
+              <strong>{showRate(running || lastRun ? rate : 0)}</strong>
+              <span>{lastRun ? 'per second, last run' : 'per second'}</span>
+            </>
+          )}
         </p>
       </div>
 

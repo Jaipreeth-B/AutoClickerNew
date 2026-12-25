@@ -9,8 +9,10 @@ export function defaultSettings(): Settings {
   return {
     mode: 'single',
     single: { target: 'cursor', point: null, button: 'left', double: false, intervalMs: 100 },
+    keys: { combos: [], intervalMs: 500 },
     steps: [],
-    repeat: { kind: 'forever', count: 10 },
+    repeat: { kind: 'forever', count: 10, durationMs: 10 * 60_000 },
+    schedule: { enabled: false, from: '09:00', to: '17:00', daily: false },
     recordKeys: false,
     hotkeys: {
       start: { key: 'F6', mods: [] },
@@ -32,6 +34,8 @@ const int = (v: unknown, d: number, min: number, max: number): number =>
 const oneOf = <T extends string>(v: unknown, options: readonly T[], d: T): T => (options.includes(v as T) ? (v as T) : d)
 const buttons: readonly MouseButton[] = ['left', 'right', 'middle']
 const COORD = 1_000_000
+const MAX_KEYS = 200
+const time = (v: unknown, d: string): string => (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : d)
 
 function combo(v: unknown): Combo | null {
   const o = obj(v)
@@ -78,9 +82,11 @@ export function sanitize(input: unknown): Settings {
   const single = obj(o.single)
   const repeat = obj(o.repeat)
   const hotkeys = obj(o.hotkeys)
+  const keys = obj(o.keys)
+  const schedule = obj(o.schedule)
   const multibox = obj(o.multibox)
   return {
-    mode: oneOf(o.mode, ['single', 'sequence'], d.mode),
+    mode: oneOf(o.mode, ['single', 'keys', 'sequence'], d.mode),
     single: {
       target: oneOf(single.target, ['cursor', 'point'], d.single.target),
       point: point(single.point),
@@ -88,8 +94,22 @@ export function sanitize(input: unknown): Settings {
       double: bool(single.double, false),
       intervalMs: int(single.intervalMs, d.single.intervalMs, MIN_DELAY, MAX_DELAY)
     },
+    keys: {
+      combos: (Array.isArray(keys.combos) ? keys.combos : []).map(combo).filter((c): c is Combo => c !== null).slice(0, MAX_KEYS),
+      intervalMs: int(keys.intervalMs, d.keys.intervalMs, MIN_DELAY, MAX_DELAY)
+    },
     steps: (Array.isArray(o.steps) ? o.steps : []).map(step).filter((s): s is Step => s !== null),
-    repeat: { kind: oneOf(repeat.kind, ['forever', 'count'], 'forever'), count: int(repeat.count, 10, 1, 1_000_000) },
+    repeat: {
+      kind: oneOf(repeat.kind, ['forever', 'count', 'duration'], 'forever'),
+      count: int(repeat.count, d.repeat.count, 1, 1_000_000),
+      durationMs: int(repeat.durationMs, d.repeat.durationMs, 1000, MAX_DELAY)
+    },
+    schedule: {
+      enabled: bool(schedule.enabled, false),
+      from: time(schedule.from, d.schedule.from),
+      to: time(schedule.to, d.schedule.to),
+      daily: bool(schedule.daily, false)
+    },
     recordKeys: bool(o.recordKeys, false),
     hotkeys: Object.fromEntries(HOTKEY_ACTIONS.map((a) => [a, combo(hotkeys[a]) ?? d.hotkeys[a]])) as Settings['hotkeys'],
     openMacro: typeof o.openMacro === 'string' ? o.openMacro : null,

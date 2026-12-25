@@ -1,5 +1,6 @@
 import { placeInWindow } from '../shared/geometry'
-import type { ClickStep, Repeat, Settings, Step } from '../shared/types'
+import { comboLabel, sameCombo } from '../shared/keys'
+import type { ClickStep, KeyStep, Repeat, Settings, Step } from '../shared/types'
 import type { Backend } from './native/backend'
 import { clickTurns, wouldMixUp } from './turns'
 
@@ -8,6 +9,8 @@ export interface Plan {
   /** Click wherever the pointer is instead of at the step's own position. */
   followCursor: boolean
   repeat: Repeat
+  /** Stop at this time of the clock, in milliseconds. */
+  until?: number
   /** Windows to play in, or null to click at fixed screen positions. */
   windows: string[] | null
   delivery: Settings['multibox']['delivery']
@@ -29,10 +32,19 @@ export interface RunResult {
 export function buildPlan(s: Settings, selected: string[]): Plan | { error: string } {
   const windows = s.multibox.enabled ? selected : null
   if (windows && windows.length === 0) return { error: 'Tick at least one window in the Multiple windows tab first.' }
+  if (s.schedule.enabled && s.schedule.from === s.schedule.to) return { error: 'The schedule needs an end time that differs from its start time.' }
+  const pressed = s.mode === 'keys' ? s.keys.combos : s.mode === 'sequence' ? s.steps.flatMap((x) => (x.kind === 'key' ? [x.combo] : [])) : []
+  const hotkey = pressed.find((c) => Object.values(s.hotkeys).some((h) => sameCombo(h, c)))
+  if (hotkey) return { error: `${comboLabel(hotkey)} is one of AutoClicker's own hotkeys. Remove it here, or change it in the Hotkeys tab.` }
   const common = { repeat: s.repeat, windows, delivery: s.multibox.delivery, scale: s.multibox.scale }
   if (s.mode === 'sequence') {
     if (s.steps.length === 0) return { error: 'Your list is empty. Add a spot first.' }
     return { ...common, steps: s.steps, followCursor: false }
+  }
+  if (s.mode === 'keys') {
+    if (s.keys.combos.length === 0) return { error: 'Choose at least one key first.' }
+    const steps = s.keys.combos.map((combo, i): KeyStep => ({ id: `key-${i}`, kind: 'key', combo, delayMs: s.keys.intervalMs }))
+    return { ...common, steps, followCursor: false }
   }
   const { target, point, button, double, intervalMs } = s.single
   if (target === 'point' && !point) return { error: 'Pick a spot to click first.' }
@@ -118,6 +130,13 @@ export async function runPlan(
       if (inactive) await bringToFront(backend, inactive, signal)
       if (signal.aborted) return
       if (!plan.followCursor) backend.moveTo(at)
+    } else {
+      // Pressing Space in this app would press its own Stop button.
+      const active = backend.activeWindow()
+      if (active && backend.program(active) === String(process.pid)) {
+        skippedOwn++
+        return
+      }
     }
     await pressForReal(step)
   }
@@ -172,9 +191,12 @@ export async function runPlan(
   backend.preciseTiming(true)
   try {
     let next = performance.now()
-    for (let loop = 1; plan.repeat.kind === 'forever' || loop <= plan.repeat.count; loop++) {
+    const { kind, count, durationMs } = plan.repeat
+    const end = Math.min(plan.until ?? Infinity, kind === 'duration' ? Date.now() + durationMs : Infinity)
+    for (let loop = 1; kind !== 'count' || loop <= count; loop++) {
       for (let i = 0; i < plan.steps.length; i++) {
         if (signal.aborted) return done('stopped')
+        if (Date.now() >= end) return done('finished')
         const step = plan.steps[i]
         if (windows) {
           windows = windows.filter((id) => backend.clientRect(id) !== null)
@@ -188,7 +210,7 @@ export async function runPlan(
         // for a short hiccup, but only by waiting up to half as long, never in a burst.
         const fast = step.delayMs >= FASTEST_PACE_MS && step.delayMs < FAST_MS
         next = Math.max(next + step.delayMs, performance.now() - (fast ? CATCH_UP_MS : 0))
-        await sleep(Math.max(next - performance.now(), fast ? step.delayMs / 2 : 0), signal)
+        await sleep(Math.min(Math.max(next - performance.now(), fast ? step.delayMs / 2 : 0), Math.max(end - Date.now(), 0)), signal)
       }
     }
     return done(signal.aborted ? 'stopped' : 'finished')

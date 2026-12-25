@@ -108,7 +108,7 @@ describe('AutoClicker', () => {
   })
 
   it('clicks a list of spots, twice', async () => {
-    await save({ mode: 'sequence', repeat: { kind: 'count', count: 2 }, steps: [step('one', 50, 40, { delayMs: 400 }), step('two', 90, 70, { button: 'right', delayMs: 400 })] })
+    await save({ mode: 'sequence', repeat: { kind: 'count', count: 2, durationMs: 1000 }, steps: [step('one', 50, 40, { delayMs: 400 }), step('two', 90, 70, { button: 'right', delayMs: 400 })] })
     await page.click('.go')
     await waitFor('running', async () => (await state()).phase === 'running')
     await idle()
@@ -117,14 +117,55 @@ describe('AutoClicker', () => {
   })
 
   it('double-clicks and presses keys', async () => {
-    await save({ repeat: { kind: 'count', count: 1 }, steps: [step('one', 60, 60, { double: true }), { id: 'k', kind: 'key', combo: { key: 'KeyQ', mods: [] }, delayMs: 100 }] })
+    await save({ repeat: { kind: 'count', count: 1, durationMs: 1000 }, steps: [step('one', 60, 60, { double: true }), { id: 'k', kind: 'key', combo: { key: 'KeyQ', mods: [] }, delayMs: 100 }] })
     await page.click('.go')
     await waitFor('key', () => fresh('one').includes('key KeyQ'))
     expect(fresh('one')).toEqual(['click 60,60 0', 'click 60,60 0 x2', 'key KeyQ'])
   })
 
+  it('presses chosen keys in turn, for a set time', async () => {
+    await page.click('[role=tab]:has-text("Clicker")')
+    await page.click('text=Keyboard keys')
+    for (const label of ['W', 'D']) await page.click(`.keyboard [aria-label="${label}"]`)
+    await waitFor('keys', async () => (await state()).settings.keys.combos.length === 2)
+    await shot('keys')
+    const { keys } = (await state()).settings
+    await save({ keys: { ...keys, intervalMs: 100 }, repeat: { kind: 'duration', count: 1, durationMs: 1000 } })
+    await click('one', 100, 60)
+    await sleep(300)
+    await press('F6')
+    await waitFor('running', async () => (await state()).phase === 'running')
+    await idle()
+    await sleep(200)
+    const [, ...pressed] = fresh('one')
+    expect(pressed.length).toBeGreaterThanOrEqual(8)
+    expect(pressed.length).toBeLessThanOrEqual(11)
+    expect(pressed).toEqual(pressed.map((_, i) => (i % 2 ? 'key KeyD' : 'key KeyW')))
+  })
+
+  it('waits for the scheduled time, and runs right away inside it', async () => {
+    const clock = (minutes: number): string => new Date(Date.now() + minutes * 60_000).toTimeString().slice(0, 5)
+    const single = { target: 'point' as const, point: at('one', 70, 60), button: 'left' as const, double: false, intervalMs: 600 }
+    const repeat = { kind: 'count' as const, count: 2, durationMs: 1000 }
+    await save({ mode: 'single', single, repeat, schedule: { enabled: true, from: clock(30), to: clock(60), daily: false } })
+    await press('F6')
+    await waitFor('waiting', async () => (await state()).phase === 'scheduled')
+    await shot('scheduled')
+    await sleep(800)
+    expect(fresh('one')).toEqual([])
+    await press('F7')
+    await idle()
+
+    await save({ schedule: { enabled: true, from: clock(-30), to: clock(30), daily: false } })
+    await press('F6')
+    await waitFor('clicks', () => fresh('one').length === 2)
+    await idle()
+    await save({ schedule: { enabled: false, from: '09:00', to: '17:00', daily: false } })
+    expect(fresh('one')).toEqual(['click 70,60 0', 'click 70,60 0'])
+  })
+
   it('starts and stops with the hotkeys, at the pointer', async () => {
-    await save({ mode: 'single', repeat: { kind: 'forever', count: 1 }, single: { target: 'cursor', point: null, button: 'left', double: false, intervalMs: 50 } })
+    await save({ mode: 'single', repeat: { kind: 'forever', count: 1, durationMs: 1000 }, single: { target: 'cursor', point: null, button: 'left', double: false, intervalMs: 50 } })
     backend.moveTo(at('one', 100, 100))
     await sleep(300)
     await press('F6')
@@ -140,7 +181,7 @@ describe('AutoClicker', () => {
   })
 
   it('keeps up a rapid pace', async () => {
-    await save({ mode: 'single', repeat: { kind: 'count', count: 100 }, single: { target: 'cursor', point: null, button: 'left', double: false, intervalMs: 20 } })
+    await save({ mode: 'single', repeat: { kind: 'count', count: 100, durationMs: 1000 }, single: { target: 'cursor', point: null, button: 'left', double: false, intervalMs: 20 } })
     backend.moveTo(at('one', 100, 60))
     await sleep(300)
     await press('F6')
@@ -186,7 +227,7 @@ describe('AutoClicker', () => {
     await page.click('.windows label:has-text("Target two")')
     await waitFor('selection', async () => (await state()).selected.length === 2)
     const { multibox } = (await state()).settings
-    await save({ mode: 'sequence', repeat: { kind: 'count', count: 1 }, steps: [step('one', 80, 90)], multibox: { ...multibox, enabled: true, delivery: 'focus' } })
+    await save({ mode: 'sequence', repeat: { kind: 'count', count: 1, durationMs: 1000 }, steps: [step('one', 80, 90)], multibox: { ...multibox, enabled: true, delivery: 'focus' } })
     await page.click('.go')
     await waitFor('both windows', () => fresh('one').length > 0 && fresh('two').length > 0)
     expect([fresh('one'), fresh('two')]).toEqual([['click 80,90 0'], ['click 80,90 0']])
@@ -249,7 +290,7 @@ describe('AutoClicker', () => {
 
     const { multibox } = (await state()).settings
     for (const n of names) seen[n] = lines(n).length
-    await save({ mode: 'sequence', repeat: { kind: 'count', count: 1 }, steps: [step('three', 85, 95), { id: 'k', kind: 'key', combo: { key: 'KeyE', mods: [] }, delayMs: 100 }], multibox: { ...multibox, enabled: true, delivery: 'background' } })
+    await save({ mode: 'sequence', repeat: { kind: 'count', count: 1, durationMs: 1000 }, steps: [step('three', 85, 95), { id: 'k', kind: 'key', combo: { key: 'KeyE', mods: [] }, delayMs: 100 }], multibox: { ...multibox, enabled: true, delivery: 'background' } })
     await page.click('.go')
     await waitFor('running', async () => (await state()).phase === 'running')
     await idle()

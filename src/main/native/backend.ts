@@ -22,6 +22,8 @@ export interface Backend {
   /** `second` marks the second press of a double-click, which macOS needs to be told. */
   mouse(button: MouseButton, down: boolean, second?: boolean): void
   key(combo: Combo, down: boolean): void
+  /** Whether any key of this combination is physically down. */
+  isHeld(combo: Combo): boolean
 
   windows(): WindowInfo[]
   /** The top-level window at a point. `skipOwn` looks through this app's own windows. */

@@ -77,6 +77,7 @@ export function createMacBackend(): Backend {
   const CGEventSetWindowLocation = services.func('void CGEventSetWindowLocation(void *event, CGPoint at)')
   const CGEventPost = services.func('void CGEventPost(uint32 tap, void *event)')
   const CGEventPostToPid = services.func('void CGEventPostToPid(int32 pid, void *event)')
+  const CGEventSourceKeyState = services.func('bool CGEventSourceKeyState(int32 state, uint16 key)')
   const CGWindowListCopyWindowInfo = services.func('void *CGWindowListCopyWindowInfo(uint32 options, uint32 window)')
   const CGRectMakeWithDictionaryRepresentation = services.func('bool CGRectMakeWithDictionaryRepresentation(void *dictionary, _Out_ CGRect *rect)')
   const CGGetActiveDisplayList = services.func('int32 CGGetActiveDisplayList(uint32 max, _Out_ uint32 *displays, _Out_ uint32 *count)')
@@ -321,6 +322,8 @@ export function createMacBackend(): Backend {
       flags = flagsOf(combo.mods)
       for (const m of [...combo.mods].reverse()) post(modEvent(m, false, (flags &= ~MOD[m].flag)))
     },
+
+    isHeld: (combo) => [keyById(combo.key)?.mac ?? 0xffff, ...combo.mods.map((m) => MOD[m].key)].some((code) => CGEventSourceKeyState(0, code) as boolean),
 
     windows() {
       const titles = new Map<number, Map<number, string>>()

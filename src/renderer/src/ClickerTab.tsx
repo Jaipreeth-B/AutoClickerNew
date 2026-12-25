@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { comboLabel } from '../../shared/keys'
-import { DEFAULT_DELAY } from '../../shared/settings'
+import { DEFAULT_DELAY, MAX_DELAY } from '../../shared/settings'
 import type { AppState, ClickStep, Settings, Step } from '../../shared/types'
+import { KeyChips, Keyboard } from './Keyboard'
 import { NameForm } from './MacrosTab'
-import { api, ButtonSelect, Choice, ClickTypeSelect, Duration, KeyCapture, Keys, NumberField, Segmented, Switch } from './controls'
+import { api, ButtonSelect, Choice, ClickTypeSelect, Duration, Keys, NumberField, Segmented, Switch } from './controls'
 
 export interface TabProps {
   state: AppState
@@ -20,12 +21,16 @@ export function ClickerTab({ state, save }: TabProps): ReactNode {
         value={settings.mode}
         options={[
           { value: 'single', label: 'One spot' },
+          { value: 'keys', label: 'Keyboard keys' },
           { value: 'sequence', label: 'Several spots in order' }
         ]}
         onChange={(mode) => save({ mode })}
       />
-      {settings.mode === 'single' ? <Single state={state} save={save} /> : <Sequence state={state} save={save} />}
+      {settings.mode === 'single' && <Single state={state} save={save} />}
+      {settings.mode === 'keys' && <KeysCard state={state} save={save} />}
+      {settings.mode === 'sequence' && <Sequence state={state} save={save} />}
       <RepeatCard state={state} save={save} />
+      <ScheduleCard state={state} save={save} />
     </>
   )
 }
@@ -47,7 +52,7 @@ function SaveBar({ state }: { state: AppState }): ReactNode {
           </button>
         </>
       ) : (
-        <span>Keep these clicks for next time</span>
+        <span>Keep this for next time</span>
       )}
       <NameForm action={open ? 'Save as new' : 'Save'} onSubmit={api.saveMacro} />
     </div>
@@ -56,8 +61,6 @@ function SaveBar({ state }: { state: AppState }): ReactNode {
 
 function Single({ state, save }: TabProps): ReactNode {
   const { single, hotkeys } = state.settings
-  // Choosing a preset resets the wait box, so it shows the new value in its best unit.
-  const [preset, setPreset] = useState(0)
   const set = (patch: Partial<Settings['single']>): void => save({ single: { ...single, ...patch } })
   return (
     <section className="card">
@@ -94,20 +97,55 @@ function Single({ state, save }: TabProps): ReactNode {
           <ButtonSelect value={single.button} onChange={(button) => set({ button })} />
           <ClickTypeSelect double={single.double} onChange={(double) => set({ double })} />
         </div>
-        <div className="field">
-          <span>Wait between clicks</span>
-          <Duration key={preset} label="Wait between clicks" ms={single.intervalMs} onChange={(intervalMs) => set({ intervalMs })} />
-        </div>
+      </div>
+      <Speed label="Wait between clicks" ms={single.intervalMs} onChange={(intervalMs) => set({ intervalMs })} />
+    </section>
+  )
+}
+
+function KeysCard({ state, save }: TabProps): ReactNode {
+  const { settings, phase, progress } = state
+  const { keys, hotkeys } = settings
+  const set = (patch: Partial<Settings['keys']>): void => save({ keys: { ...keys, ...patch } })
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>Keys to press</h2>
+        {keys.combos.length > 0 && (
+          <button type="button" className="danger" onClick={() => set({ combos: [] })}>
+            Clear keys
+          </button>
+        )}
+      </div>
+      {keys.combos.length > 0 ? (
+        <KeyChips combos={keys.combos} now={phase === 'running' ? progress.step : undefined} onRemove={(i) => set({ combos: keys.combos.filter((_, x) => x !== i) })} />
+      ) : (
+        <p>Choose one key to press again and again, or several to press in order. They go to the window you are using.</p>
+      )}
+      <Keyboard hotkeys={hotkeys} onPick={(combo) => set({ combos: [...keys.combos, combo] })} />
+      <Speed label="Wait between keys" ms={keys.intervalMs} onChange={(intervalMs) => set({ intervalMs })} />
+    </section>
+  )
+}
+
+function Speed(props: { label: string; ms: number; onChange: (ms: number) => void }): ReactNode {
+  // Choosing a preset resets the wait box, so it shows the new value in its best unit.
+  const [preset, setPreset] = useState(0)
+  return (
+    <>
+      <div className="field">
+        <span>{props.label}</span>
+        <Duration key={preset} label={props.label} ms={props.ms} onChange={props.onChange} />
       </div>
       <div className="speeds" role="group" aria-label="Speed">
         {SPEEDS.map((s) => (
-          <button key={s.ms} type="button" aria-pressed={single.intervalMs === s.ms} onClick={() => (set({ intervalMs: s.ms }), setPreset(preset + 1))}>
+          <button key={s.ms} type="button" aria-pressed={props.ms === s.ms} onClick={() => (props.onChange(s.ms), setPreset(preset + 1))}>
             <strong>{s.name}</strong>
             <small>{s.hint}</small>
           </button>
         ))}
       </div>
-    </section>
+    </>
   )
 }
 
@@ -131,6 +169,7 @@ function Sequence({ state, save }: TabProps): ReactNode {
   const { settings, phase, progress } = state
   const { steps, hotkeys } = settings
   const [waitAll, setWaitAll] = useState(DEFAULT_DELAY)
+  const [choosingKey, setChoosingKey] = useState(false)
   const setSteps = (next: Step[]): void => save({ steps: next })
   const update = (id: string, patch: Partial<ClickStep>): void => setSteps(steps.map((s) => (s.id === id ? ({ ...s, ...patch } as Step) : s)))
   const move = (from: number, to: number): void => {
@@ -152,14 +191,16 @@ function Sequence({ state, save }: TabProps): ReactNode {
         <button type="button" onClick={api.capture}>
           Use pointer position <Keys combo={hotkeys.capture} />
         </button>
-        <KeyCapture
-          onCapture={(combo) =>
-            setSteps([...steps, { id: crypto.randomUUID(), kind: 'key', combo, delayMs: steps.at(-1)?.delayMs ?? DEFAULT_DELAY }])
-          }
-        >
-          Add a key press
-        </KeyCapture>
+        <button type="button" aria-expanded={choosingKey} onClick={() => setChoosingKey(!choosingKey)}>
+          {choosingKey ? 'Hide keyboard' : 'Add key presses'}
+        </button>
       </div>
+      {choosingKey && (
+        <Keyboard
+          hotkeys={hotkeys}
+          onPick={(combo) => setSteps([...steps, { id: crypto.randomUUID(), kind: 'key', combo, delayMs: steps.at(-1)?.delayMs ?? DEFAULT_DELAY }])}
+        />
+      )}
       <Switch
         checked={settings.recordKeys}
         label="Record key presses too"
@@ -249,31 +290,83 @@ function ScreenMap({ state }: { state: AppState }): ReactNode {
 }
 
 function RepeatCard({ state, save }: TabProps): ReactNode {
-  const { repeat, mode, hotkeys } = state.settings
+  const { repeat, mode, hotkeys, schedule } = state.settings
   const set = (patch: Partial<Settings['repeat']>): void => save({ repeat: { ...repeat, ...patch } })
   return (
     <section className="card">
       <h2>Repeat</h2>
-      <div className="choices">
+      <div className="choices three">
         <Choice
           name="repeat"
           checked={repeat.kind === 'forever'}
-          title="Until I stop it"
-          hint={`Loops until you press ${comboLabel(hotkeys.stop)}.`}
+          title={schedule.enabled ? 'Until the end time' : 'Until I stop it'}
+          hint={schedule.enabled ? `Or until you press ${comboLabel(hotkeys.stop)}.` : `Loops until you press ${comboLabel(hotkeys.stop)}.`}
           onSelect={() => set({ kind: 'forever' })}
         />
         <Choice
           name="repeat"
           checked={repeat.kind === 'count'}
           title="A set number of times"
-          hint={mode === 'sequence' ? 'Plays the whole list this many times.' : 'Clicks this many times, then stops.'}
+          hint={mode === 'single' ? 'Clicks this many times, then stops.' : mode === 'keys' ? 'Presses all the keys this many times.' : 'Plays the whole list this many times.'}
           onSelect={() => set({ kind: 'count' })}
         >
           <div className="picked">
             <NumberField label="Number of times" value={repeat.count} min={1} max={1_000_000} onChange={(n) => set({ count: Math.round(n) })} /> times
           </div>
         </Choice>
+        <Choice name="repeat" checked={repeat.kind === 'duration'} title="For a set time" hint="Goes on for this long, then stops." onSelect={() => set({ kind: 'duration' })}>
+          <div className="picked">
+            <LongDuration ms={repeat.durationMs} onChange={(durationMs) => set({ durationMs })} />
+          </div>
+        </Choice>
       </div>
+    </section>
+  )
+}
+
+/** Hours, minutes and seconds, as people think of a long stretch of time. */
+function LongDuration(props: { ms: number; onChange: (ms: number) => void }): ReactNode {
+  const total = Math.round(props.ms / 1000)
+  const parts = [Math.floor(total / 3600), Math.floor((total % 3600) / 60), total % 60]
+  const set = (index: number, n: number): void => {
+    const [h, m, s] = parts.map((p, i) => (i === index ? Math.round(n) : p))
+    props.onChange(Math.min(MAX_DELAY, Math.max(1, h * 3600 + m * 60 + s) * 1000))
+  }
+  return (
+    <span className="long-duration">
+      {(['hours', 'min', 'sec'] as const).map((unit, i) => (
+        <label key={unit}>
+          <NumberField label={`Run time, ${unit}`} value={parts[i]} min={0} max={i === 0 ? 24 : 59} onChange={(n) => set(i, n)} /> {unit}
+        </label>
+      ))}
+    </span>
+  )
+}
+
+function ScheduleCard({ state, save }: TabProps): ReactNode {
+  const { schedule } = state.settings
+  const set = (patch: Partial<Settings['schedule']>): void => save({ schedule: { ...schedule, ...patch } })
+  const time = (field: 'from' | 'to', label: string): ReactNode => (
+    <label className="field">
+      <span>{label}</span>
+      <input type="time" value={schedule[field]} onChange={(e) => e.target.value && set({ [field]: e.target.value })} />
+    </label>
+  )
+  return (
+    <section className="card">
+      <h2>Schedule</h2>
+      <Switch checked={schedule.enabled} label="Only run between two times" hint="Press Start now, and it waits for the start time by itself." onChange={(enabled) => set({ enabled })} />
+      {schedule.enabled && (
+        <>
+          <div className="fields">
+            {time('from', 'From')}
+            {time('to', schedule.to < schedule.from ? 'To (next day)' : 'To')}
+            <Switch checked={schedule.daily} label="Every day" onChange={(daily) => set({ daily })} />
+          </div>
+          {schedule.from === schedule.to && <p className="error">Choose an end time that differs from the start time.</p>}
+          <p>Keep AutoClicker open. It keeps the computer awake until the run is over, but cannot work while the screen is locked.</p>
+        </>
+      )}
     </section>
   )
 }
