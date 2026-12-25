@@ -27,6 +27,8 @@ export interface RunResult {
   reason: 'finished' | 'stopped' | 'windows-closed'
   /** Clicks not made because this app's own window was in the way. */
   skippedOwn: number
+  /** Clicks and keys not sent because a window did not come to the front. */
+  notInFront: number
 }
 
 export function buildPlan(s: Settings, selected: string[]): Plan | { error: string } {
@@ -70,6 +72,9 @@ export function sleep(ms: number, signal: AbortSignal): Promise<void> {
 /** Longest wait for a window to come to the front. Slow computers and busy programs need a while. */
 const FOCUS_LIMIT_MS = 1000
 const FOCUS_CHECK_MS = 15
+const FOCUS_RETRY_MS = 300
+/** A window has to take its click before the next one comes to the front, or the click is lost. */
+const FOCUS_LEAVE_MS = 40
 /** Being in front is not yet being ready for input. */
 const FOCUS_SETTLE_MS = 40
 const MAX_HOLD_MS = 20
@@ -82,13 +87,17 @@ const CATCH_UP_MS = 200
 /** Resolves to false if the window did not come to the front. */
 export async function bringToFront(backend: Backend, id: string, signal: AbortSignal): Promise<boolean> {
   if (backend.activeWindow() === id) return true
-  backend.activate(id)
-  for (const end = performance.now() + FOCUS_LIMIT_MS; performance.now() < end; ) {
+  let asked = -Infinity
+  for (const end = performance.now() + FOCUS_LIMIT_MS; performance.now() < end && !signal.aborted; ) {
+    // Another window may get in the way, or the program may be busy, so ask again now and then.
+    if (performance.now() - asked > FOCUS_RETRY_MS) {
+      backend.activate(id)
+      asked = performance.now()
+    }
     await sleep(FOCUS_CHECK_MS, signal)
-    if (signal.aborted) return false
     if (backend.activeWindow() !== id) continue
     await sleep(FOCUS_SETTLE_MS, signal)
-    return !signal.aborted && backend.activeWindow() === id
+    if (!signal.aborted && backend.activeWindow() === id) return true
   }
   return false
 }
@@ -100,9 +109,10 @@ export async function runPlan(
   onProgress: (p: Progress) => void
 ): Promise<RunResult> {
   let skippedOwn = 0
+  let notInFront = 0
   let actions = 0
   let windows = plan.windows
-  const done = (reason: RunResult['reason']): RunResult => ({ reason, skippedOwn })
+  const done = (reason: RunResult['reason']): RunResult => ({ reason, skippedOwn, notInFront })
 
   // Hold the button briefly, since some programs miss instant presses. The release always happens.
   const press = async (step: Step, send: (down: boolean, second: boolean) => void): Promise<void> => {
@@ -177,7 +187,10 @@ export async function runPlan(
     for (const id of targets) {
       if (signal.aborted) return
       // Never send real input to whatever else happens to be in front.
-      if (!(await bringToFront(backend, id, signal))) continue
+      if (!(await bringToFront(backend, id, signal))) {
+        if (!signal.aborted) notInFront++
+        continue
+      }
       const rect = backend.clientRect(id)
       if (!rect) continue
       if (from) {
@@ -185,6 +198,7 @@ export async function runPlan(
         backend.moveTo({ x: rect.x + at.x, y: rect.y + at.y })
       }
       await pressForReal(step)
+      if (targets.length > 1) await sleep(FOCUS_LEAVE_MS, signal)
     }
   }
 

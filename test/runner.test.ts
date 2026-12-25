@@ -150,11 +150,21 @@ describe('runPlan in several windows', () => {
     expect(input(f.log)).toEqual(['left down 10,20', 'left up 10,20', 'left down 210,20', 'left up 210,20'])
   })
 
+  it('asks again when a window is slow or loses the focus at first', async () => {
+    const f = fakeBackend(windows())
+    let asked = 0
+    f.backend.activate = (id) => void (++asked === 2 && (f.state.active = id))
+    const result = await run(plan({ steps: [click(10, 20, { anchor })], windows: ['a'], delivery: 'focus' }), f)
+    expect(input(f.log)).toEqual(['left down 10,20', 'left up 10,20'])
+    expect(result.notInFront).toBe(0)
+  })
+
   it('sends no real input when a window refuses to come to the front', async () => {
     const f = fakeBackend(windows())
     f.state.refuseFocus.add('a')
-    await run(plan({ steps: [key], windows: ['a'], delivery: 'focus' }), f)
+    const result = await run(plan({ steps: [key], windows: ['a'], delivery: 'focus' }), f)
     expect(input(f.log)).toEqual([])
+    expect(result.notInFront).toBe(1)
   })
 
   it('stops when all windows are gone', async () => {
