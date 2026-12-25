@@ -46,6 +46,8 @@ export class Controller {
   private stopMirror: (() => void) | null = null
   private stopRecording: (() => void) | null = null
   private broadcastTimer: NodeJS.Timeout | null = null
+  private slowBroadcast = false
+  private sentPhase: AppState['phase'] = 'idle'
   private saveTimer: NodeJS.Timeout | null = null
 
   constructor(
@@ -554,11 +556,23 @@ export class Controller {
 
   /** Sends the state to the UI, at most every few milliseconds however fast the clicking is. */
   private broadcast(): void {
-    this.broadcastTimer ??= setTimeout(() => {
+    const counting = this.state.phase === 'running' && this.sentPhase === 'running'
+    // Counters can wait, but the end of a run must show at once, or its Stop button swallows a click on Start.
+    if (!counting && this.broadcastTimer && this.slowBroadcast) {
+      clearTimeout(this.broadcastTimer)
       this.broadcastTimer = null
-      const w = this.window()
-      if (w && !w.isDestroyed()) w.webContents.send('state', this.state)
-    }, this.state.phase === 'running' ? RUNNING_BROADCAST_MS : BROADCAST_MS)
+    }
+    if (this.broadcastTimer) return
+    this.slowBroadcast = counting
+    this.broadcastTimer = setTimeout(
+      () => {
+        this.broadcastTimer = null
+        this.sentPhase = this.state.phase
+        const w = this.window()
+        if (w && !w.isDestroyed()) w.webContents.send('state', this.state)
+      },
+      counting ? RUNNING_BROADCAST_MS : BROADCAST_MS
+    )
   }
 
   dispose(): void {

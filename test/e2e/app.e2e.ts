@@ -307,7 +307,13 @@ describe('MechaMacro', () => {
 
   it('keeps windows in step at a rapid pace, without losing a click', { timeout: 240_000 }, async () => {
     const pick = async (names: Name[]): Promise<void> => {
+      // The list is only as new as the last refresh, and the windows may have opened since.
+      await page.evaluate(() => (window as unknown as { api: Api }).api.refreshWindows())
+      await waitFor('windows', async () => names.every((n) => backend.windows().some((w) => w.title === `Target ${n}`)))
+      await page.evaluate(() => (window as unknown as { api: Api }).api.refreshWindows())
+      await sleep(200)
       const want = (await state()).windows.filter((w) => names.some((n) => w.title === `Target ${n}`)).map((w) => w.id)
+      expect(want).toHaveLength(names.length)
       for (const id of [...(await state()).selected, ...want]) await page.evaluate((x) => (window as unknown as { api: Api }).api.toggleWindow(x), id)
       await waitFor('selection', async () => [...(await state()).selected].sort().join() === [...want].sort().join())
     }
