@@ -80,7 +80,7 @@ export function MacrosTab({ state, onEdit }: { state: AppState; onEdit: () => vo
         {macros.length === 0 ? (
           <div className="empty">
             <strong>No saved macros yet</strong>
-            <p>Set up your clicks in the Clicker tab and press Save. They will be here every time you open AutoClicker.</p>
+            <p>Set up your clicks in the Clicker tab and press Save. They will be here every time you open MechaMacro.</p>
           </div>
         ) : (
           <ul className="macros">{macros.map(row)}</ul>
@@ -149,7 +149,7 @@ function SharePanel({ id }: { id: string }): ReactNode {
       <button type="button" onClick={() => api.exportMacro(id)}>
         Save as file
       </button>
-      <small>Anyone with AutoClicker can add this code and see its steps, so don't share a macro that types a password.</small>
+      <small>Anyone with MechaMacro can add this code and see its steps, so don't share a macro that types a password.</small>
     </div>
   )
 }

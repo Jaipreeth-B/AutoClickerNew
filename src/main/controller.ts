@@ -23,7 +23,7 @@ const HOTKEY_WAIT_MS = 2000
 const HOTKEY_CHECK_MS = 15
 const SAVE_DELAY_MS = 300
 
-const MACRO_FILES = [{ name: 'AutoClicker macro', extensions: ['acmacro'] }]
+const MACRO_FILES = [{ name: 'MechaMacro macro', extensions: ['acmacro'] }]
 
 const ACTION_NAMES: Record<HotkeyAction, string> = {
   start: 'Start',
@@ -76,7 +76,7 @@ export class Controller {
     if (IS_MAC && !systemPreferences.isTrustedAccessibilityClient(true)) {
       this.state.notice = {
         kind: 'error',
-        text: 'Your Mac is blocking the clicks. Turn on AutoClicker in System Settings > Privacy & Security > Accessibility, then open it again.'
+        text: 'Your Mac is blocking the clicks. Turn on MechaMacro in System Settings > Privacy & Security > Accessibility, then open it again.'
       }
     }
     this.library = new MacroLibrary(join(dirname(file), 'macros.dat'))
@@ -195,7 +195,7 @@ export class Controller {
   private reportRun({ reason, skippedOwn }: RunResult): void {
     if (reason === 'windows-closed') this.notify('error', 'Stopped because every ticked window was closed.')
     else if (skippedOwn > 0)
-      this.notify('info', `Skipped ${skippedOwn} ${skippedOwn === 1 ? 'action' : 'actions'} because AutoClicker's own window was in the way. Move or minimize it next time.`)
+      this.notify('info', `Skipped ${skippedOwn} ${skippedOwn === 1 ? 'action' : 'actions'} because MechaMacro's own window was in the way. Move or minimize it next time.`)
     else if (reason === 'finished') this.notify('info', `Finished. ${this.state.progress.actions} ${this.state.progress.actions === 1 ? 'action' : 'actions'} done.`)
   }
 
@@ -238,7 +238,7 @@ export class Controller {
     void this.during(async (signal) => {
       if (countdown && !(await this.countDown('capturing', signal))) return
       const at = backend.cursor()
-      if (backend.windowAt(at)?.own) return this.notify('error', 'Your pointer was over AutoClicker. Move it to the spot you want clicked.')
+      if (backend.windowAt(at)?.own) return this.notify('error', 'Your pointer was over MechaMacro. Move it to the spot you want clicked.')
       this.addSpot(at)
     })
   }

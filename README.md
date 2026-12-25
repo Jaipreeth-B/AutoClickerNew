@@ -1,10 +1,10 @@
-# AutoClicker
+# MechaMacro
 
-A desktop auto clicker that anyone can use. Click one spot or a whole list of spots in order, press keys, repeat it as often as you like or on a schedule, and do the same thing in several windows at once.
+A free auto clicker and macro recorder for the desktop that anyone can use. It was called AutoClicker before version 1.3.2. Click one spot or a whole list of spots in order, press keys, repeat it as often as you like or on a schedule, and do the same thing in several windows at once.
 
-![The AutoClicker window while it is clicking](docs/cockpit.png)
+![The MechaMacro window while it is clicking](docs/cockpit.png)
 
-**[Download it](https://github.com/Jaipreeth-B/AutoClickerNew/releases/latest)** or **[watch the demo](docs/AutoClicker-Demo.mp4)**.
+**[Download it](https://github.com/Jaipreeth-B/MechaMacro/releases/latest)** or **[watch the demo](docs/MechaMacro-Demo.mp4)**.
 
 ## What makes it different
 
@@ -22,9 +22,9 @@ Each system has its own file. There is nothing else to install.
 
 | System | File | How to open it |
 | --- | --- | --- |
-| Windows 10 and 11 | `AutoClicker-Windows.exe` | Double-click it. If Windows shows "unknown publisher", choose *More info*, then *Run anyway*. |
-| Mac (Apple and Intel chips) | `AutoClicker-Mac.dmg` | Open it and drag AutoClicker to Applications. The first time, macOS blocks it: go to *System Settings > Privacy & Security* and choose *Open Anyway*. Then turn on AutoClicker under *Accessibility* there, and open it again. |
-| Linux (64-bit, X11) | `AutoClicker-Linux.AppImage` | Allow it to run (*Properties > Permissions*, or `chmod +x`), then double-click it. |
+| Windows 10 and 11 | `MechaMacro-Windows.exe` | Double-click it. If Windows shows "unknown publisher", choose *More info*, then *Run anyway*. |
+| Mac (Apple and Intel chips) | `MechaMacro-Mac.dmg` | Open it and drag MechaMacro to Applications. The first time, macOS blocks it: go to *System Settings > Privacy & Security* and choose *Open Anyway*. Then turn on MechaMacro under *Accessibility* there, and open it again. |
+| Linux (64-bit, X11) | `MechaMacro-Linux.AppImage` | Allow it to run (*Properties > Permissions*, or `chmod +x`), then double-click it. |
 
 ## Use it
 
@@ -41,7 +41,7 @@ Each system has its own file. There is nothing else to install.
 
 **Repeat** goes on until you stop it, a set number of times, or for a set time such as 1 hour 30 minutes.
 
-**Schedule** runs only between two times, such as 22:00 and 02:00, once or every day. Press Start, and it waits by itself. Keep AutoClicker open and the screen unlocked. It keeps the computer awake while it waits.
+**Schedule** runs only between two times, such as 22:00 and 02:00, once or every day. Press Start, and it waits by itself. Keep MechaMacro open and the screen unlocked. It keeps the computer awake while it waits.
 
 ### Saved and shared macros
 
@@ -50,7 +50,7 @@ Name your clicks at the top of the *Clicker* tab and press *Save*. Every saved m
 To share one, press *Share* and send the code or the `.acmacro` file. Your friend adds it under *Add a shared macro*, sees what it does, and then saves it. Nothing runs until they press Start.
 
 - Codes and saved files are encrypted (AES-256-GCM), and any that were changed are refused.
-- The key is part of the app, so anyone with AutoClicker can read a code, and a programmer could take the key from the source. Never put a password in a macro.
+- The key is part of the app, so anyone with MechaMacro can read a code, and a programmer could take the key from the source. Never put a password in a macro.
 - Window titles are left out of shared codes.
 - Positions are places on the screen. If your friend's screen has another size the app can adjust them, but their windows should be in the same place as yours.
 
@@ -78,7 +78,7 @@ Open the *Multiple windows* tab and tick the windows you want to control.
 ## Good to know
 
 - **A window ignores the clicks.** Some programs only accept real input. Use *One after another*. Live mirroring always works in the background, so it cannot control those programs.
-- **The program runs as administrator.** Windows blocks input from normal programs, so run AutoClicker as administrator too.
+- **The program runs as administrator.** Windows blocks input from normal programs, so run MechaMacro as administrator too.
 - **Shortcuts in mirrored windows.** Typing, capital letters and Ctrl + letter are passed on. Alt and Windows key combinations are not, so switching windows stays safe.
 - **Mirroring on a Mac.** A Mac can only mirror live between different programs, such as Chrome and Safari, not between windows of one program. Playing saved clicks works in both.
 - **Mac background clicks** bring the clicked window to the front for a moment. Your own window gets the focus back right after.
@@ -123,4 +123,4 @@ GitHub builds and tests all three files on every push (`.github/workflows/build.
 
 ## License
 
-[MIT](LICENSE). You may use, change and share AutoClicker, also in your own products, as long as you keep the copyright notice.
+[MIT](LICENSE). You may use, change and share MechaMacro, also in your own products, as long as you keep the copyright notice.

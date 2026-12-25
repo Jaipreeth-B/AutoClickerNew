@@ -364,7 +364,7 @@ function ScheduleCard({ state, save }: TabProps): ReactNode {
             <Switch checked={schedule.daily} label="Every day" onChange={(daily) => set({ daily })} />
           </div>
           {schedule.from === schedule.to && <p className="error">Choose an end time that differs from the start time.</p>}
-          <p>Keep AutoClicker open. It keeps the computer awake until the run is over, but cannot work while the screen is locked.</p>
+          <p>Keep MechaMacro open. It keeps the computer awake until the run is over, but cannot work while the screen is locked.</p>
         </>
       )}
     </section>

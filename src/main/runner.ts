@@ -35,7 +35,7 @@ export function buildPlan(s: Settings, selected: string[]): Plan | { error: stri
   if (s.schedule.enabled && s.schedule.from === s.schedule.to) return { error: 'The schedule needs an end time that differs from its start time.' }
   const pressed = s.mode === 'keys' ? s.keys.combos : s.mode === 'sequence' ? s.steps.flatMap((x) => (x.kind === 'key' ? [x.combo] : [])) : []
   const hotkey = pressed.find((c) => Object.values(s.hotkeys).some((h) => sameCombo(h, c)))
-  if (hotkey) return { error: `${comboLabel(hotkey)} is one of AutoClicker's own hotkeys. Remove it here, or change it in the Hotkeys tab.` }
+  if (hotkey) return { error: `${comboLabel(hotkey)} is one of MechaMacro's own hotkeys. Remove it here, or change it in the Hotkeys tab.` }
   const common = { repeat: s.repeat, windows, delivery: s.multibox.delivery, scale: s.multibox.scale }
   if (s.mode === 'sequence') {
     if (s.steps.length === 0) return { error: 'Your list is empty. Add a spot first.' }

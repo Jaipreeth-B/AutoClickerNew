@@ -20,9 +20,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Windows, os: windows-latest, file: AutoClicker-Windows.exe, app: release/win-unpacked/AutoClicker.exe }
-          - { name: Mac, os: macos-15-intel, file: AutoClicker-Mac.dmg, app: release/mac-universal/AutoClicker.app/Contents/MacOS/AutoClicker }
-          - { name: Linux, os: ubuntu-latest, file: AutoClicker-Linux.AppImage, app: release/linux-unpacked/autoclicker }
+          - { name: Windows, os: windows-latest, file: MechaMacro-Windows.exe, app: release/win-unpacked/MechaMacro.exe }
+          - { name: Mac, os: macos-15-intel, file: MechaMacro-Mac.dmg, app: release/mac-universal/MechaMacro.app/Contents/MacOS/MechaMacro }
+          - { name: Linux, os: ubuntu-latest, file: MechaMacro-Linux.AppImage, app: release/linux-unpacked/autoclicker }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -75,7 +75,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: AutoClicker-*
+          pattern: MechaMacro-*
           merge-multiple: true
       # Only the owner can see a draft. Publishing it on the Releases page also creates the version's tag.
       - name: Make a draft release, unless this version is already out
@@ -87,7 +87,7 @@ jobs:
             exit 0
           fi
           for ID in $(find_releases true); do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$ID"; done
-          gh release create "$TAG" AutoClicker-* docs/AutoClicker-Demo.mp4 --draft --target "$GITHUB_SHA" \
-            --title "AutoClicker ${TAG#v}" --notes-file .github/release-notes.md
+          gh release create "$TAG" MechaMacro-* docs/MechaMacro-Demo.mp4 --draft --target "$GITHUB_SHA" \
+            --title "MechaMacro ${TAG#v}" --notes-file .github/release-notes.md
         env:
           GH_TOKEN: ${{ github.token }}
