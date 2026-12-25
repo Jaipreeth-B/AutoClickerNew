@@ -23,7 +23,7 @@ export function HotkeysTab({ state, save }: TabProps): ReactNode {
           Reset to defaults
         </button>
       </div>
-      <p>These work from any program, even when AutoClicker is minimized. Click a key to change it.</p>
+      <p>These work from any program, even when MechaMacro is minimized. Click a key to change it.</p>
       <ul className="hotkeys">
         {ACTIONS.map((a) => (
           <li key={a.id}>

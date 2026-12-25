@@ -1,6 +1,12 @@
-A free auto clicker that anyone can use. Click one spot or a whole list, press keys, repeat it, save it, share it, and do the same thing in several windows at once.
+**MechaMacro** is a free auto clicker and macro recorder that anyone can use. Click one spot or a whole list, press keys, repeat it, save it, share it, and do the same thing in several windows at once.
 
-## New in 1.3.1
+MechaMacro is the new name of AutoClicker. Your saved macros and settings are kept, and shared codes still work.
+
+## New in 1.3.2
+
+- **New name.** The app, the files and the demo video now say MechaMacro. Nothing else changed since 1.3.1.
+
+## Since 1.3.0
 
 - **Press keys automatically.** Choose keys on a keyboard on the screen. They are pressed again and again, or in order.
 - **Schedule.** Run only between two times, once or every day. It can also go past midnight.
@@ -9,17 +15,17 @@ A free auto clicker that anyone can use. Click one spot or a whole list, press k
 - **More private.** The app no longer contacts any server. Version 1.3.0 fetched a spell-check dictionary from Google when it started.
 - **More reliable start.** The first key or click after pressing the start hotkey is no longer lost or changed by it.
 
-Macros that use the new features need 1.3.1 on the other computer too.
+Macros that use the new features need 1.3.1 or later on the other computer too. On a Mac, allow MechaMacro under *Accessibility* once, even if you allowed AutoClicker before.
 
 ## Download
 
 | System | File | First time you open it |
 | --- | --- | --- |
-| Windows 10 and 11 | `AutoClicker-Windows.exe` | Double-click it. If you see "unknown publisher", choose *More info*, then *Run anyway*. |
-| Mac | `AutoClicker-Mac.dmg` | Drag it to Applications and open it. In *System Settings > Privacy & Security*, choose *Open Anyway*, turn on AutoClicker under *Accessibility*, then open it again. |
-| Linux (64-bit, X11) | `AutoClicker-Linux.AppImage` | Allow it to run in the file's *Properties*, then double-click it. |
+| Windows 10 and 11 | `MechaMacro-Windows.exe` | Double-click it. If you see "unknown publisher", choose *More info*, then *Run anyway*. |
+| Mac | `MechaMacro-Mac.dmg` | Drag it to Applications and open it. In *System Settings > Privacy & Security*, choose *Open Anyway*, turn on MechaMacro under *Accessibility*, then open it again. |
+| Linux (64-bit, X11) | `MechaMacro-Linux.AppImage` | Allow it to run in the file's *Properties*, then double-click it. |
 
-There is nothing else to install. `AutoClicker-Demo.mp4` shows how it works.
+There is nothing else to install. `MechaMacro-Demo.mp4` shows how it works.
 
 ## What makes it different
 
@@ -36,7 +42,7 @@ There is nothing else to install. `AutoClicker-Demo.mp4` shows how it works.
 1. Choose a speed, point at the place to click, and press **F6**. Press **F7** to stop.
 2. For several places, choose *Several spots in order*, press **F8**, click them, and press **F8** again.
 3. Or use *Pick on screen*: click each spot, then press **Enter** to confirm and exit.
-4. To press keys, choose *Keyboard keys*, click the keys, and press **F6**.
+4. To press keys, choose *Keyboard keys*, click the keys, click the window that should get them, and press **F6**.
 5. Save the list, and start it with one click from *My macros*.
 
 On a Mac laptop, hold **Fn** with the F keys.
@@ -47,5 +53,5 @@ On a Mac laptop, hold **Fn** with the F keys.
 - Tested on an Intel Mac. Apple chips are supported but not tested yet.
 - A Mac can only mirror live between different programs, such as Chrome and Safari, not between windows of one program. Playing saved clicks works in both.
 - Some programs ignore clicks sent in the background. Use *One after another* for those.
-- A schedule needs AutoClicker to stay open and the screen unlocked.
+- A schedule needs MechaMacro to stay open and the screen unlocked.
 - Mirrored windows get typing, clicks and Ctrl + letter, but not Alt or Windows key shortcuts.

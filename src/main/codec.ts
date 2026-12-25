@@ -29,7 +29,7 @@ export function encode(kind: Kind, data: unknown): string {
 export function decode(kind: Kind, text: string): unknown {
   // Chat apps like to wrap long lines.
   const compact = text.replace(/\s+/g, '')
-  if (!compact.startsWith(PREFIX)) throw new Error('This is not an AutoClicker macro code.')
+  if (!compact.startsWith(PREFIX)) throw new Error('This is not a MechaMacro macro code.')
   const bytes = Buffer.from(compact.slice(PREFIX.length), 'base64url')
   try {
     const decipher = createDecipheriv('aes-256-gcm', KEY, bytes.subarray(0, IV_BYTES), { authTagLength: TAG_BYTES })

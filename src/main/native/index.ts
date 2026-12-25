@@ -12,6 +12,6 @@ export function createBackend(): Backend {
     case 'linux':
       return createX11Backend()
     default:
-      throw new Error('AutoClicker works on Windows, macOS, and Linux with X11. This system is not supported.')
+      throw new Error('MechaMacro works on Windows, macOS, and Linux with X11. This system is not supported.')
   }
 }

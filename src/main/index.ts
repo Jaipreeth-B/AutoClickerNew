@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, session } from 'electron'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Settings } from '../shared/types'
 import { Controller } from './controller'
@@ -14,7 +15,7 @@ function createWindow(): BrowserWindow {
     show: false,
     backgroundColor: '#0c0f13',
     autoHideMenuBar: true,
-    title: 'AutoClicker',
+    title: 'MechaMacro',
     // The spell checker would download a dictionary, and this app should never go online.
     webPreferences: { preload: join(__dirname, '../preload/index.js'), spellcheck: false }
   })
@@ -31,6 +32,10 @@ export function loadPage(window: BrowserWindow, page: 'index' | 'overlay'): void
 }
 
 app.commandLine.appendSwitch('disable-component-update')
+
+// Up to version 1.3.1 the app was called AutoClicker. People who had it keep their macros and settings.
+const oldFolder = join(app.getPath('appData'), 'AutoClicker')
+if (!app.commandLine.hasSwitch('user-data-dir') && existsSync(oldFolder)) app.setPath('userData', oldFolder)
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()

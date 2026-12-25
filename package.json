@@ -1,8 +1,8 @@
 {
   "name": "autoclicker",
-  "productName": "AutoClicker",
-  "version": "1.3.1",
-  "description": "Record, queue and repeat clicks and key presses, in one window or many at once.",
+  "productName": "MechaMacro",
+  "version": "1.3.2",
+  "description": "Free auto clicker and macro recorder that repeats clicks and key presses, in one window or many at once.",
   "author": "Jaipreeth-B",
   "license": "MIT",
   "private": true,
@@ -38,7 +38,7 @@
   },
   "build": {
     "appId": "com.jaipreethb.autoclicker",
-    "productName": "AutoClicker",
+    "productName": "MechaMacro",
     "npmRebuild": false,
     "directories": {
       "output": "release"
@@ -57,7 +57,7 @@
       ]
     },
     "portable": {
-      "artifactName": "AutoClicker-Windows.${ext}"
+      "artifactName": "MechaMacro-Windows.${ext}"
     },
     "linux": {
       "target": [
@@ -68,7 +68,7 @@
           ]
         }
       ],
-      "artifactName": "AutoClicker-Linux.${ext}",
+      "artifactName": "MechaMacro-Linux.${ext}",
       "category": "Utility"
     },
     "toolsets": {
@@ -83,7 +83,7 @@
           ]
         }
       ],
-      "artifactName": "AutoClicker-Mac.${ext}",
+      "artifactName": "MechaMacro-Mac.${ext}",
       "category": "public.app-category.utilities",
       "identity": "-",
       "hardenedRuntime": false,

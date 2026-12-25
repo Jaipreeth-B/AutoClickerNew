@@ -124,7 +124,7 @@ describe('Recorder', () => {
     ])
   })
 
-  it('skips clicks on AutoClicker itself', () => {
+  it('skips clicks on MechaMacro itself', () => {
     const r = setup(false)
     expect(r.handle(mouse('mousedown', 810, 10))).toBe(false)
   })

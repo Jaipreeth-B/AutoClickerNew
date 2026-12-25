@@ -49,7 +49,7 @@ export function Keyboard(props: { hotkeys: Settings['hotkeys']; onPick: (combo: 
                   className="cap"
                   style={{ flexGrow: width }}
                   disabled={taken}
-                  title={taken ? 'One of AutoClicker’s own hotkeys' : label}
+                  title={taken ? 'One of MechaMacro’s own hotkeys' : label}
                   aria-label={label}
                   onClick={() => pick(id)}
                 >

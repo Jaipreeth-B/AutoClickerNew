@@ -100,7 +100,7 @@ beforeEach(async () => {
   for (const n of names) seen[n] = lines(n).length
 })
 
-describe('AutoClicker', () => {
+describe('MechaMacro', () => {
   it('starts without problems and shows the cockpit', async () => {
     await shot('start')
     expect((await state()).hotkeyErrors).toEqual({})
